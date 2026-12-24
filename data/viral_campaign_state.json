@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 75,
+  "last_posted_id": 76,
   "posted_ids": [
     1,
     2,
@@ -32,7 +32,7 @@
     29,
     30
   ],
-  "next_dynamic_id": 76,
+  "next_dynamic_id": 77,
   "past_titles": [
     "Sun'iy intellektni o'n barobar aqlli qilish!",
     "Besh daqiqada kodsiz sayt yaratish!",
@@ -78,12 +78,13 @@
     "Yaqiningiz Ovozidagi Deepfake Qopqoni!",
     "Bitta oddiy telefon rasmidan bepul studiya reklamasi!",
     "IELTS Speaking Repetitoriga Boshqa Pul To'lamang!",
-    "Sun'iy intellekt tez orada yo'q qiladigan uchta kasb!"
+    "Sun'iy intellekt tez orada yo'q qiladigan uchta kasb!",
+    "Ikki yuz dollarlik AIni tor-mor etgan bepul ochiq model!"
   ],
-  "updated_at": "2026-12-21 17:01:15",
-  "today_date": "2026-12-21",
-  "today_count": 3,
-  "last_posted_ts": 1797855865,
+  "updated_at": "2026-12-24 08:44:02",
+  "today_date": "2026-12-24",
+  "today_count": 4,
+  "last_posted_ts": 1798084215,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -164,7 +165,8 @@
     "73_uz",
     "74_uz",
     "75_en",
-    "75_uz"
+    "75_uz",
+    "76_uz"
   ],
   "today_en_count": 1
 }
