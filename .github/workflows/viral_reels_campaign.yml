@@ -1,0 +1,78 @@
+name: Viral Instagram Reels Campaign (4x Daily UZ + 1x EN)
+
+on:
+  schedule:
+    - cron: '23 4,8,12,16 * * *'
+  workflow_dispatch:
+    inputs:
+      force_run:
+        description: "Force run bypassing daily limit (true/false)"
+        required: false
+        default: "false"
+
+concurrency:
+  group: aihabaruz-channel-publisher
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  post-viral-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-freefont-ttf
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Generate and publish Viral Reel
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          BUFFER_API_TOKEN: ${{ secrets.BUFFER_API_TOKEN }}
+          BUFFER_CHANNEL_ID: ${{ secrets.BUFFER_CHANNEL_ID }}
+          BUFFER_ORG_ID: ${{ secrets.BUFFER_ORG_ID }}
+          FOUNDER_CHAT_ID: ${{ secrets.FOUNDER_CHAT_ID }}
+          FORCE_VIRAL_RUN: ${{ github.event.inputs.force_run || 'false' }}
+        run: |
+          python run_viral_campaign.py
+
+      - name: Commit updated viral state
+        if: always()
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/viral_campaign_state.json
+          if [ -f data/buffer_recent_posts.json ]; then
+            git add data/buffer_recent_posts.json
+          fi
+          if git diff --staged --quiet; then
+            echo "No state changes."
+          else
+            git commit -m "Auto-update Viral Reels campaign state [skip ci]"
+            for attempt in 1 2 3 4; do
+              git pull --rebase -X theirs --autostash origin main && git push origin main && break
+              sleep 4
+            done
+          fi
