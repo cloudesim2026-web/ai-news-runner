@@ -1,0 +1,11 @@
+.env
+*.log
+__pycache__/
+venv/
+data/founder_recommendations.json
+data/buffer_disconnect_alert.json
+data/*.mp4
+data/*.mp3
+!data/tech_beat.mp3
+images/*
+!images/brand_logo.jpg
