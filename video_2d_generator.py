@@ -293,109 +293,185 @@ def create_2d_explainer_cover(
     official_image_path: str | None = None,
 ) -> str | None:
     """
-    Instagram profil panjarasida (3:4) darhol bosishga majbur qiladigan
-    'OLDIN vs AI' yorqin fotorealistik muqova + 3D Do'ppi-Bot!
+    Instagram profil panjarasi (1:1 va 3:4) uchun mukammal moslangan,
+    sodda, aniq 2-rangli (Matte Midnight + Sky Blue) minimalist editorial muqova.
+    Barcha elementlar qat'iy markaziy xavfsiz hududda (x=120..960, y=435..1475)
+    joylashadi — ekranda hech qachon kattalashib yoki kesilib qolmaydi!
     """
     try:
-        bg_path = official_image_path
-        if not bg_path or not os.path.exists(bg_path):
-            cov_prompt = (
-                f"Dramatic split-lighting futuristic AI transformation scene representing {title_for_mascot or cover_text}, "
-                f"glowing holographic interface and ultra-detailed studio photography"
-            )
-            tmp_flux = os.path.join(IMAGES_DIR, f"cov_flux_{episode_no}_{lang}.jpg")
-            bg_path = generate_flux_vertical_image(cov_prompt, tmp_flux, width=768, height=1344, seed=episode_no * 13)
+        # 1. Tinch, silliq Matte Midnight gradient fon (ortiqcha shovqin va rang-barangliksiz)
+        yy = np.linspace(0.0, 1.0, H, dtype=np.float32)[:, None]
+        bg_arr = np.zeros((H, W, 3), dtype=np.uint8)
+        bg_arr[..., 0] = np.clip(10 + 7 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
+        bg_arr[..., 1] = np.clip(15 + 10 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
+        bg_arr[..., 2] = np.clip(26 + 16 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
+        base = Image.fromarray(bg_arr, mode="RGB").convert("RGBA")
 
-        if bg_path and os.path.exists(bg_path):
-            base = _crop_camera_motion(_fit_9_16(bg_path, 1.06), 0.5).convert("RGBA")
-        else:
-            base = Image.new("RGBA", (W, H), (12, 18, 42, 255))
+        # Markaziy kartochka ortida mayin moviy yumshoq nur (subtle Apple-style spotlight)
+        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        gd.ellipse([(140, 440), (940, 1140)], fill=(56, 189, 248, 28))
+        glow = glow.filter(ImageFilter.GaussianBlur(120))
+        base.alpha_composite(glow)
 
-        # Qorong'u gradiyent qoplama (yozuvlar olmosdek aniq o'qilishi uchun)
-        grad = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        gd = ImageDraw.Draw(grad)
-        for y in range(H):
-            if y < 520:
-                a = int(125 * (1.0 - y / 520.0))
-            elif y > 820:
-                a = int(235 * min(1.0, (y - 820) / 520.0))
-            else:
-                a = 35
-            gd.line([(0, y), (W, y)], fill=(6, 10, 24, a))
-        base.alpha_composite(grad)
+        # ── QAT'IY XAVFSIZ HUDUD (1:1 markaziy kvadrat: y=420..1500, x=110..970) ──
+        margin_x = 120
+        content_w = W - margin_x * 2  # 840px
 
-        # Yuqori brend va qism nishoni (3:4 safe zone: y=300..1620)
-        _draw_frosted_box(base, 68, 305, 355, 375, radius=24, fill=(10, 16, 32, 215), border=(255, 255, 255, 160), border_w=2)
+        # 2. Yuqori toza brend va nishon qatori (y = 452..508)
         d = ImageDraw.Draw(base)
-        d.ellipse([(88, 327), (114, 353)], fill=(0, 229, 255, 255))
-        d.text((128, 322), "@aihabaruz", font=_get_font(28, heavy=False), fill=(255, 255, 255, 255))
+        f_brand = _get_font(25, heavy=False)
+        d.ellipse([(margin_x, 471), (margin_x + 14, 485)], fill=(56, 189, 248, 255))
+        d.text((margin_x + 26, 463), "@aihabaruz", font=f_brand, fill=(203, 213, 225, 255))
 
-        badge = badge_text or (f"EPISODE #{episode_no}" if lang == "en" else f"{episode_no}-SON")
-        fb = _get_font(28)
-        bw = int(d.textlength(badge, font=fb))
-        _draw_frosted_box(base, W - 68 - bw - 48, 305, W - 68, 375, radius=24, fill=(255, 208, 0, 248), border=(12, 16, 28, 255), border_w=3)
-        d = ImageDraw.Draw(base)
-        d.text((W - 68 - bw - 24, 322), badge, font=fb, fill=(12, 16, 28, 255))
+        badge = _clean(badge_text or (f"EPISODE #{episode_no}" if lang == "en" else f"{episode_no}-SON")).upper()
+        f_badge = _get_font(22)
+        bb = d.textbbox((0, 0), badge, font=f_badge)
+        bw = (bb[2] - bb[0]) + 36
+        bh_t = bb[3] - bb[1]
+        bx1 = W - margin_x - bw
+        by1, by2 = 456, 502
+        d.rounded_rectangle(
+            [(bx1, by1), (W - margin_x, by2)],
+            radius=14,
+            fill=(22, 36, 58, 255),
+            outline=(56, 189, 248, 255),
+            width=2,
+        )
+        d.text((bx1 + 18 - bb[0], by1 + (by2 - by1 - bh_t) // 2 - bb[1]), badge, font=f_badge, fill=(125, 211, 252, 255))
 
-        # 3D Do'ppi-Bot muqovada chap tomondan natijani ko'rsatib turadi!
-        render_talking_3d_doppi_bot(
-            base,
-            cx=215,
-            cy=790,
-            t=0.35,
-            scale=1.02,
-            mouth_open=0.55,
-            gesture_mode="static_card",
-            point_dir="right",
-            draw_shadow=True,
+        # 3. Markaziy toza vizual karta (y = 538..898, balandligi 360px, kengligi 840px)
+        card_x1, card_y1 = margin_x, 538
+        card_w, card_h = content_w, 360
+        card_x2, card_y2 = card_x1 + card_w, card_y1 + card_h
+
+        # Karta foni va nozik ramka
+        d.rounded_rectangle(
+            [(card_x1, card_y1), (card_x2, card_y2)],
+            radius=28,
+            fill=(18, 26, 43, 255),
+            outline=(45, 62, 92, 255),
+            width=2,
         )
 
-        # Yirik Viral Sarlavha (y=985..1480)
+        if official_image_path and os.path.exists(official_image_path):
+            # Rasmiy yangilik surati: HECH QACHON kesilmaydi (blur fon + contain)
+            try:
+                art = Image.open(official_image_path).convert("RGB")
+                sw, sh = art.size
+                bg_sc = max(card_w / sw, card_h / sh)
+                bg_im = art.resize((int(sw * bg_sc) + 2, int(sh * bg_sc) + 2), Image.Resampling.LANCZOS)
+                bl = (bg_im.width - card_w) // 2
+                bt = (bg_im.height - card_h) // 2
+                framed = bg_im.crop((bl, bt, bl + card_w, bt + card_h)).filter(ImageFilter.GaussianBlur(18))
+                # Orqa blur fonni biroz to'qlashtirish
+                dark_tint = Image.new("RGBA", (card_w, card_h), (10, 15, 26, 110))
+                framed_rgba = framed.convert("RGBA")
+                framed_rgba.alpha_composite(dark_tint)
+
+                fit_sc = min((card_w - 28) / sw, (card_h - 28) / sh)
+                fw, fh = max(1, int(sw * fit_sc)), max(1, int(sh * fit_sc))
+                fitted = art.resize((fw, fh), Image.Resampling.LANCZOS)
+                fit_mask = Image.new("L", (fw, fh), 0)
+                ImageDraw.Draw(fit_mask).rounded_rectangle([(0, 0), (fw, fh)], radius=18, fill=255)
+                framed_rgba.paste(fitted, ((card_w - fw) // 2, (card_h - fh) // 2), fit_mask)
+
+                mask = Image.new("L", (card_w, card_h), 0)
+                ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (card_w, card_h)], radius=26, fill=255)
+                base.paste(framed_rgba, (card_x1, card_y1), mask)
+                d = ImageDraw.Draw(base)
+                d.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=28, outline=(56, 76, 110, 255), width=2)
+            except Exception as e:
+                logger.warning(f"Cover official image fit xatosi: {e}")
+        else:
+            # Viral AI Reels uchun sokin, minimalist karta: nozik nuqtali setka + ixcham 3D Do'ppi-Bot + mavzu yorlig'i
+            dot_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            dd = ImageDraw.Draw(dot_layer)
+            for gx in range(card_x1 + 34, card_x2 - 20, 42):
+                for gy in range(card_y1 + 34, card_y2 - 20, 42):
+                    dd.ellipse([(gx - 2, gy - 2), (gx + 2, gy + 2)], fill=(148, 163, 184, 34))
+            base.alpha_composite(dot_layer)
+
+            # Chap tomonda ixcham, aniq vizual yorliq (tushunarli kontekst, yuqori kontrast!)
+            d = ImageDraw.Draw(base)
+            kicker = "AI QO'LLANMA" if lang != "en" else "AI BREAKDOWN"
+            f_k = _get_font(20)
+            kb = d.textbbox((0, 0), kicker, font=f_k)
+            kw = (kb[2] - kb[0]) + 32
+            kh = kb[3] - kb[1]
+            kx1, ky1, ky2 = card_x1 + 42, card_y1 + 52, card_y1 + 92
+            d.rounded_rectangle([(kx1, ky1), (kx1 + kw, ky2)], radius=12, fill=(20, 44, 72, 255), outline=(56, 189, 248, 255), width=2)
+            d.text((kx1 + 16 - kb[0], ky1 + (ky2 - ky1 - kh) // 2 - kb[1]), kicker, font=f_k, fill=(125, 211, 252, 255))
+
+            topic_hint = _clean(title_for_mascot or cover_sub or cover_text)
+            f_card_t = _get_font(31, heavy=False)
+            t_lines = _wrap(d, topic_hint, f_card_t, 470)[:3]
+            ty = card_y1 + 122
+            for tl in t_lines:
+                d.text((card_x1 + 42, ty), tl, font=f_card_t, fill=(226, 232, 240, 255))
+                ty += 44
+
+            # O'ng tomonda ixcham, ekranga to'liq sig'adigan 3D Do'ppi-Bot (scale=0.64)
+            render_talking_3d_doppi_bot(
+                base,
+                cx=card_x2 - 145,
+                cy=card_y1 + 195,
+                t=0.25,
+                scale=0.64,
+                mouth_open=0.35,
+                gesture_mode="static_card",
+                point_dir="left",
+                draw_shadow=True,
+            )
+
+        # 4. Yupqa moviy aksent chizig'i (y = 942)
         d = ImageDraw.Draw(base)
-        clean_head = _clean(cover_text).upper()
-        max_w = W - 160
-        size = 90
-        while size > 48:
+        d.rounded_rectangle([(W // 2 - 44, 940), (W // 2 + 44, 946)], radius=3, fill=(56, 189, 248, 255))
+
+        # 5. Yirik, aniq, ammo kattalashib ketmagan sarlavha (y = 972..1245, max 3 qator, 800px kenglik)
+        clean_head = _clean(cover_text)
+        # Agar hamma harfi katta kelsa ham toza o'qilishi uchun qoldiramiz, o'lchamni qat'iy 44..62 oralig'ida cheklaymiz
+        max_tw = content_w - 40  # 800px
+        size = 62
+        lines = [clean_head]
+        while size >= 42:
             f_h = _get_font(size)
-            lines = _wrap(d, clean_head, f_h, max_w)
-            if len(lines) <= 3 and all(d.textlength(l, font=f_h) <= max_w for l in lines):
+            lines = _wrap(d, clean_head, f_h, max_tw)
+            if len(lines) <= 3 and all(d.textlength(l, font=f_h) <= max_tw for l in lines):
                 break
-            size -= 6
+            size -= 4
         lines = lines[:3]
-        y = 1005
+
+        line_step = int(size * 1.24)
+        total_th = len(lines) * line_step
+        y = 975 + max(0, (240 - total_th) // 2)
         for i, line in enumerate(lines):
             lw = int(d.textlength(line, font=f_h))
             x = (W - lw) // 2
-            if i == len(lines) - 1:
-                pill_h = int(size * 1.18) + 14
-                d.rounded_rectangle([(x - 26, y - 4), (x + lw + 26, y + pill_h)], radius=22, fill=(0, 229, 255, 255), outline=(10, 16, 32, 255), width=4)
-                d.text((x, y + 4), line, font=f_h, fill=(10, 16, 32, 255))
-                y += pill_h + 18
-            else:
-                # Qora soya + oppoq yozuv
-                d.text((x + 4, y + 5), line, font=f_h, fill=(0, 0, 0, 230))
-                d.text((x, y), line, font=f_h, fill=(255, 255, 255, 255))
-                y += int(size * 1.22)
+            text_col = (56, 189, 248, 255) if (len(lines) >= 2 and i == len(lines) - 1) else (248, 250, 252, 255)
+            d.text((x, y + 3), line, font=f_h, fill=(0, 0, 0, 140))
+            d.text((x, y), line, font=f_h, fill=text_col)
+            y += line_step
 
+        # 6. Tushunarli 1-2 qatorli izoh (y = 1250..1355)
         if cover_sub:
-            f_s = _get_font(36, heavy=False)
-            for sl in _wrap(d, _clean(cover_sub), f_s, max_w)[:2]:
+            f_s = _get_font(30, heavy=False)
+            sub_lines = _wrap(d, _clean(cover_sub), f_s, content_w - 60)[:2]
+            sy = max(y + 18, 1255)
+            for sl in sub_lines:
                 sw = d.textlength(sl, font=f_s)
-                d.text(((W - sw) / 2, y + 6), sl, font=f_s, fill=(215, 232, 255, 255))
-                y += 46
+                d.text(((W - sw) / 2, sy), sl, font=f_s, fill=(148, 163, 184, 255))
+                sy += 42
 
-        cta = "WATCH LIVE AI DEMO" if lang == "en" else "AI NATIJASINI KO'RING"
-        f_c = _get_font(30)
-        cw = int(d.textlength(cta, font=f_c)) + 34
-        cy_btn = 1525
-        bx_c1, bx_c2 = W // 2 - cw // 2 - 34, W // 2 + cw // 2 + 34
-        d.rounded_rectangle([(bx_c1, cy_btn), (bx_c2, cy_btn + 64)], radius=30, fill=(255, 62, 98, 255), outline=(255, 255, 255, 220), width=3)
-        tx_cta = (W - cw) // 2
-        d.text((tx_cta, cy_btn + 14), cta, font=f_c, fill=(255, 255, 255, 255))
-        # Toza vektor Play uchburchagi (hech qanday ▯ shrift xatosisiz!)
-        px_tri = tx_cta + cw - 22
-        py_tri = cy_btn + 32
-        d.polygon([(px_tri, py_tri - 11), (px_tri, py_tri + 11), (px_tri + 18, py_tri)], fill=(255, 255, 255, 255))
+        # 7. Pastki sokin ajratuvchi va brend imzosi (y = 1412..1458 — 1:1 kvadrat ichida!)
+        d.line([(margin_x + 80, 1405), (W - margin_x - 80, 1405)], fill=(30, 41, 59, 255), width=2)
+        footer_txt = "WATCH REEL  •  t.me/ainewssuz" if lang == "en" else "VIDEONI KO'RING  •  t.me/ainewssuz"
+        f_ft = _get_font(23, heavy=False)
+        ftw = int(d.textlength(footer_txt, font=f_ft))
+        tx_ft = (W - ftw) // 2 + 12
+        # Kichik toza Play uchburchagi
+        d.polygon([(tx_ft - 24, 1429), (tx_ft - 24, 1445), (tx_ft - 11, 1437)], fill=(56, 189, 248, 255))
+        d.text((tx_ft, 1424), footer_txt, font=f_ft, fill=(148, 163, 184, 255))
 
         os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
         base.convert("RGB").save(out_path, quality=94)
@@ -584,7 +660,7 @@ def create_2d_explainer_video(
         logger.info(f"ℹ️ Jonli AI video-kadr o'tkazib yuborildi (FLUX.1 dinamik harakat ishlaydi): {e}")
 
     def make_frame(t: float) -> np.ndarray:
-        if cover_arr is not None and t < 0.06:
+        if cover_arr is not None and t < 0.14:
             return cover_arr
 
         f_idx = min(len(mouth_envelope) - 1, max(0, int(t * FPS)))
