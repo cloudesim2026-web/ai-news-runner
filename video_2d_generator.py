@@ -282,6 +282,45 @@ def _build_cinematic_sfx(
         return None
 
 
+def _build_clean_cover_photo_prompt(topic_text: str) -> str:
+    """Mavzuni ko'rganda 1 soniyada tushuniladigan oq fonli sodda realistik surat promptini tuzadi."""
+    base_fallback = (
+        f"Clean minimalist editorial desk scene clearly representing {topic_text}, "
+        f"sleek modern laptop and smartphone on bright pure white studio table"
+    )
+    try:
+        from config import GEMINI_API_KEY
+        from translator import MODELS
+        from google import genai
+        from google.genai import types
+
+        if not GEMINI_API_KEY:
+            return base_fallback
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        ask = (
+            f"Write ONE concise English image prompt (max 24 words) for a clean, bright, minimalist "
+            f"editorial studio photograph on a soft WHITE background that instantly makes a viewer understand "
+            f"this AI topic at a glance: '{topic_text}'. "
+            f"Use real recognizable physical objects (e.g. laptop, smartphone, microphone, studio camera, headphones, security shield, notes). "
+            f"NO neon, NO cyberpunk, NO sci-fi chaos, NO text or letters. Output ONLY the prompt."
+        )
+        for m in MODELS[:2]:
+            try:
+                resp = client.models.generate_content(
+                    model=m,
+                    contents=ask,
+                    config=types.GenerateContentConfig(temperature=0.35),
+                )
+                txt = (resp.text or "").strip().strip('"').strip("'")
+                if len(txt) > 15:
+                    return txt[:240]
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return base_fallback
+
+
 def create_2d_explainer_cover(
     cover_text: str,
     cover_sub: str,
@@ -293,185 +332,208 @@ def create_2d_explainer_cover(
     official_image_path: str | None = None,
 ) -> str | None:
     """
-    Instagram profil panjarasi (1:1 va 3:4) uchun mukammal moslangan,
-    sodda, aniq 2-rangli (Matte Midnight + Sky Blue) minimalist editorial muqova.
-    Barcha elementlar qat'iy markaziy xavfsiz hududda (x=120..960, y=435..1475)
-    joylashadi — ekranda hech qachon kattalashib yoki kesilib qolmaydi!
+    Instagram Reels uchun oq fonli, alohida KVADRAT shablonli (1:1 va 3:4 panjaraga 100% mos)
+    toza editorial muqova.
+    - Orqa fon: sof oq/inju (#F4F6FA -> #FFFFFF)
+    - Markaziy kvadrat karta (960x1020, y=450..1470): hech qachon kesilmaydi!
+    - Surat: original rasmiy surat yoki mavzuni 1 soniyada tushuntiruvchi oq studiya surati!
     """
     try:
-        # 1. Tinch, silliq Matte Midnight gradient fon (ortiqcha shovqin va rang-barangliksiz)
+        # 1. Sof yorug' oq-inju gradient fon (0% shovqin, toza Apple Light Mode)
         yy = np.linspace(0.0, 1.0, H, dtype=np.float32)[:, None]
         bg_arr = np.zeros((H, W, 3), dtype=np.uint8)
-        bg_arr[..., 0] = np.clip(10 + 7 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
-        bg_arr[..., 1] = np.clip(15 + 10 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
-        bg_arr[..., 2] = np.clip(26 + 16 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
+        bg_arr[..., 0] = np.clip(245 + 6 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
+        bg_arr[..., 1] = np.clip(247 + 5 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
+        bg_arr[..., 2] = np.clip(251 + 4 * np.sin(yy * math.pi), 0, 255).astype(np.uint8)
         base = Image.fromarray(bg_arr, mode="RGB").convert("RGBA")
 
-        # Markaziy kartochka ortida mayin moviy yumshoq nur (subtle Apple-style spotlight)
-        glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        gd = ImageDraw.Draw(glow)
-        gd.ellipse([(140, 440), (940, 1140)], fill=(56, 189, 248, 28))
-        glow = glow.filter(ImageFilter.GaussianBlur(120))
-        base.alpha_composite(glow)
+        # ── MARKAZIY KVADRAT KARTA (x=60..1020 [960px], y=450..1470 [1020px]) ──
+        # Instagram 1:1 kvadrat (y=420..1500) va 3:4 profil panjarasi ichiga 100% sig'adi!
+        sq_x1, sq_y1, sq_x2, sq_y2 = 60, 450, 1020, 1470
 
-        # ── QAT'IY XAVFSIZ HUDUD (1:1 markaziy kvadrat: y=420..1500, x=110..970) ──
-        margin_x = 120
-        content_w = W - margin_x * 2  # 840px
+        # Kvadrat karta ortida mayin tabiiy soya
+        sh_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(sh_layer)
+        sd.rounded_rectangle([(sq_x1 + 4, sq_y1 + 14), (sq_x2 + 4, sq_y2 + 18)], radius=38, fill=(15, 23, 42, 26))
+        sh_layer = sh_layer.filter(ImageFilter.GaussianBlur(22))
+        base.alpha_composite(sh_layer)
 
-        # 2. Yuqori toza brend va nishon qatori (y = 452..508)
+        # Oppoq kvadrat korpus + nozik kulrang chegarasi
+        d = ImageDraw.Draw(base)
+        d.rounded_rectangle(
+            [(sq_x1, sq_y1), (sq_x2, sq_y2)],
+            radius=36,
+            fill=(255, 255, 255, 255),
+            outline=(226, 232, 240, 255),
+            width=2,
+        )
+
+        pad_x = sq_x1 + 36   # 96
+        inner_w = (sq_x2 - sq_x1) - 72  # 888
+
+        # 2. Yuqori brend va nishon qatori (y = 482..532)
+        logo_p = os.path.join(IMAGES_DIR, "brand_logo.jpg")
+        brand_tx = pad_x
+        if os.path.exists(logo_p):
+            try:
+                lg = Image.open(logo_p).convert("RGBA").resize((38, 38), Image.Resampling.LANCZOS)
+                lg_m = Image.new("L", (38, 38), 0)
+                ImageDraw.Draw(lg_m).rounded_rectangle([(0, 0), (38, 38)], radius=10, fill=255)
+                base.paste(lg, (pad_x, 488), lg_m)
+                brand_tx = pad_x + 50
+            except Exception:
+                pass
         d = ImageDraw.Draw(base)
         f_brand = _get_font(25, heavy=False)
-        d.ellipse([(margin_x, 471), (margin_x + 14, 485)], fill=(56, 189, 248, 255))
-        d.text((margin_x + 26, 463), "@aihabaruz", font=f_brand, fill=(203, 213, 225, 255))
+        d.text((brand_tx, 493), "@aihabaruz", font=f_brand, fill=(15, 23, 42, 255))
 
         badge = _clean(badge_text or (f"EPISODE #{episode_no}" if lang == "en" else f"{episode_no}-SON")).upper()
-        f_badge = _get_font(22)
+        f_badge = _get_font(21)
         bb = d.textbbox((0, 0), badge, font=f_badge)
-        bw = (bb[2] - bb[0]) + 36
+        bw = (bb[2] - bb[0]) + 34
         bh_t = bb[3] - bb[1]
-        bx1 = W - margin_x - bw
-        by1, by2 = 456, 502
+        bx2 = sq_x2 - 36
+        bx1 = bx2 - bw
+        by1, by2 = 486, 528
         d.rounded_rectangle(
-            [(bx1, by1), (W - margin_x, by2)],
-            radius=14,
-            fill=(22, 36, 58, 255),
-            outline=(56, 189, 248, 255),
+            [(bx1, by1), (bx2, by2)],
+            radius=13,
+            fill=(239, 246, 255, 255),
+            outline=(191, 219, 254, 255),
             width=2,
         )
-        d.text((bx1 + 18 - bb[0], by1 + (by2 - by1 - bh_t) // 2 - bb[1]), badge, font=f_badge, fill=(125, 211, 252, 255))
+        d.text((bx1 + 17 - bb[0], by1 + (by2 - by1 - bh_t) // 2 - bb[1]), badge, font=f_badge, fill=(2, 132, 199, 255))
 
-        # 3. Markaziy toza vizual karta (y = 538..898, balandligi 360px, kengligi 840px)
-        card_x1, card_y1 = margin_x, 538
-        card_w, card_h = content_w, 360
-        card_x2, card_y2 = card_x1 + card_w, card_y1 + card_h
+        # 3. Mavzuni 1 soniyada tushuntiruvchi ASOSIY SURAT ramkasi (x=96..984 [888px], y=552..1022 [470px])
+        img_x1, img_y1 = pad_x, 552
+        img_w, img_h = inner_w, 470
+        img_x2, img_y2 = img_x1 + img_w, img_y1 + img_h
 
-        # Karta foni va nozik ramka
+        photo_path = official_image_path if (official_image_path and os.path.exists(official_image_path)) else None
+        if not photo_path:
+            topic_str = _clean(f"{title_for_mascot or cover_text}. {cover_sub or ''}")
+            cov_prompt = _build_clean_cover_photo_prompt(topic_str)
+            tmp_cov = os.path.join(IMAGES_DIR, f"cov_white_{episode_no}_{lang}.jpg")
+            white_suffix = (
+                "clean minimalist bright white studio photography, soft natural daylight, "
+                "clear recognizable subject, calm Apple editorial aesthetic, zero neon, "
+                "strictly NO text, NO letters, NO watermarks"
+            )
+            photo_path = generate_flux_vertical_image(
+                cov_prompt,
+                tmp_cov,
+                width=960,
+                height=544,
+                seed=episode_no * 19 + 7,
+                style_suffix=white_suffix,
+            )
+
         d.rounded_rectangle(
-            [(card_x1, card_y1), (card_x2, card_y2)],
-            radius=28,
-            fill=(18, 26, 43, 255),
-            outline=(45, 62, 92, 255),
+            [(img_x1, img_y1), (img_x2, img_y2)],
+            radius=24,
+            fill=(248, 250, 252, 255),
+            outline=(226, 232, 240, 255),
             width=2,
         )
 
-        if official_image_path and os.path.exists(official_image_path):
-            # Rasmiy yangilik surati: HECH QACHON kesilmaydi (blur fon + contain)
+        if photo_path and os.path.exists(photo_path):
             try:
-                art = Image.open(official_image_path).convert("RGB")
+                art = Image.open(photo_path).convert("RGB")
                 sw, sh = art.size
-                bg_sc = max(card_w / sw, card_h / sh)
-                bg_im = art.resize((int(sw * bg_sc) + 2, int(sh * bg_sc) + 2), Image.Resampling.LANCZOS)
-                bl = (bg_im.width - card_w) // 2
-                bt = (bg_im.height - card_h) // 2
-                framed = bg_im.crop((bl, bt, bl + card_w, bt + card_h)).filter(ImageFilter.GaussianBlur(18))
-                # Orqa blur fonni biroz to'qlashtirish
-                dark_tint = Image.new("RGBA", (card_w, card_h), (10, 15, 26, 110))
-                framed_rgba = framed.convert("RGBA")
-                framed_rgba.alpha_composite(dark_tint)
+                # Agar rasmiy surat bo'lsa -> 100% kesmasdan (contain + yorug' blur fon)
+                # Agar bizning 960x544 oq studiya suratimiz bo'lsa -> to'liq to'ldirib (cover) chiroyli joylash
+                is_official = bool(official_image_path and os.path.exists(official_image_path))
+                if is_official:
+                    bg_sc = max(img_w / sw, img_h / sh)
+                    bg_im = art.resize((int(sw * bg_sc) + 2, int(sh * bg_sc) + 2), Image.Resampling.LANCZOS)
+                    bl = (bg_im.width - img_w) // 2
+                    bt = (bg_im.height - img_h) // 2
+                    framed = bg_im.crop((bl, bt, bl + img_w, bt + img_h)).filter(ImageFilter.GaussianBlur(16)).convert("RGBA")
+                    light_veil = Image.new("RGBA", (img_w, img_h), (255, 255, 255, 70))
+                    framed.alpha_composite(light_veil)
 
-                fit_sc = min((card_w - 28) / sw, (card_h - 28) / sh)
-                fw, fh = max(1, int(sw * fit_sc)), max(1, int(sh * fit_sc))
-                fitted = art.resize((fw, fh), Image.Resampling.LANCZOS)
-                fit_mask = Image.new("L", (fw, fh), 0)
-                ImageDraw.Draw(fit_mask).rounded_rectangle([(0, 0), (fw, fh)], radius=18, fill=255)
-                framed_rgba.paste(fitted, ((card_w - fw) // 2, (card_h - fh) // 2), fit_mask)
+                    fit_sc = min((img_w - 20) / sw, (img_h - 20) / sh)
+                    fw, fh = max(1, int(sw * fit_sc)), max(1, int(sh * fit_sc))
+                    fitted = art.resize((fw, fh), Image.Resampling.LANCZOS)
+                    f_mask = Image.new("L", (fw, fh), 0)
+                    ImageDraw.Draw(f_mask).rounded_rectangle([(0, 0), (fw, fh)], radius=16, fill=255)
+                    framed.paste(fitted, ((img_w - fw) // 2, (img_h - fh) // 2), f_mask)
+                else:
+                    sc = max(img_w / sw, img_h / sh)
+                    rs = art.resize((int(sw * sc) + 2, int(sh * sc) + 2), Image.Resampling.LANCZOS)
+                    cl = (rs.width - img_w) // 2
+                    ct = (rs.height - img_h) // 2
+                    framed = rs.crop((cl, ct, cl + img_w, ct + img_h)).convert("RGBA")
 
-                mask = Image.new("L", (card_w, card_h), 0)
-                ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (card_w, card_h)], radius=26, fill=255)
-                base.paste(framed_rgba, (card_x1, card_y1), mask)
+                mask = Image.new("L", (img_w, img_h), 0)
+                ImageDraw.Draw(mask).rounded_rectangle([(0, 0), (img_w, img_h)], radius=22, fill=255)
+                base.paste(framed, (img_x1, img_y1), mask)
                 d = ImageDraw.Draw(base)
-                d.rounded_rectangle([(card_x1, card_y1), (card_x2, card_y2)], radius=28, outline=(56, 76, 110, 255), width=2)
+                d.rounded_rectangle([(img_x1, img_y1), (img_x2, img_y2)], radius=24, outline=(226, 232, 240, 255), width=2)
             except Exception as e:
-                logger.warning(f"Cover official image fit xatosi: {e}")
+                logger.warning(f"Cover surat joylash xatosi: {e}")
         else:
-            # Viral AI Reels uchun sokin, minimalist karta: nozik nuqtali setka + ixcham 3D Do'ppi-Bot + mavzu yorlig'i
-            dot_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            dd = ImageDraw.Draw(dot_layer)
-            for gx in range(card_x1 + 34, card_x2 - 20, 42):
-                for gy in range(card_y1 + 34, card_y2 - 20, 42):
-                    dd.ellipse([(gx - 2, gy - 2), (gx + 2, gy + 2)], fill=(148, 163, 184, 34))
-            base.alpha_composite(dot_layer)
-
-            # Chap tomonda ixcham, aniq vizual yorliq (tushunarli kontekst, yuqori kontrast!)
-            d = ImageDraw.Draw(base)
-            kicker = "AI QO'LLANMA" if lang != "en" else "AI BREAKDOWN"
-            f_k = _get_font(20)
-            kb = d.textbbox((0, 0), kicker, font=f_k)
-            kw = (kb[2] - kb[0]) + 32
-            kh = kb[3] - kb[1]
-            kx1, ky1, ky2 = card_x1 + 42, card_y1 + 52, card_y1 + 92
-            d.rounded_rectangle([(kx1, ky1), (kx1 + kw, ky2)], radius=12, fill=(20, 44, 72, 255), outline=(56, 189, 248, 255), width=2)
-            d.text((kx1 + 16 - kb[0], ky1 + (ky2 - ky1 - kh) // 2 - kb[1]), kicker, font=f_k, fill=(125, 211, 252, 255))
-
-            topic_hint = _clean(title_for_mascot or cover_sub or cover_text)
-            f_card_t = _get_font(31, heavy=False)
-            t_lines = _wrap(d, topic_hint, f_card_t, 470)[:3]
-            ty = card_y1 + 122
-            for tl in t_lines:
-                d.text((card_x1 + 42, ty), tl, font=f_card_t, fill=(226, 232, 240, 255))
-                ty += 44
-
-            # O'ng tomonda ixcham, ekranga to'liq sig'adigan 3D Do'ppi-Bot (scale=0.64)
+            # Offline zaxira: oq toza karta + ixcham 3D Do'ppi-Bot
             render_talking_3d_doppi_bot(
                 base,
-                cx=card_x2 - 145,
-                cy=card_y1 + 195,
+                cx=W // 2,
+                cy=img_y1 + img_h // 2 + 12,
                 t=0.25,
-                scale=0.64,
-                mouth_open=0.35,
+                scale=0.72,
+                mouth_open=0.3,
                 gesture_mode="static_card",
-                point_dir="left",
+                point_dir="right",
                 draw_shadow=True,
             )
 
-        # 4. Yupqa moviy aksent chizig'i (y = 942)
+        # 4. Sarlavha bloki (y = 1054..1260) — Chap moviy aksent chiziq + aniq to'q qora matn
         d = ImageDraw.Draw(base)
-        d.rounded_rectangle([(W // 2 - 44, 940), (W // 2 + 44, 946)], radius=3, fill=(56, 189, 248, 255))
-
-        # 5. Yirik, aniq, ammo kattalashib ketmagan sarlavha (y = 972..1245, max 3 qator, 800px kenglik)
         clean_head = _clean(cover_text)
-        # Agar hamma harfi katta kelsa ham toza o'qilishi uchun qoldiramiz, o'lchamni qat'iy 44..62 oralig'ida cheklaymiz
-        max_tw = content_w - 40  # 800px
-        size = 62
+        text_x = pad_x + 24
+        max_tw = inner_w - 28  # 860px
+        size = 54
         lines = [clean_head]
-        while size >= 42:
+        while size >= 38:
             f_h = _get_font(size)
             lines = _wrap(d, clean_head, f_h, max_tw)
-            if len(lines) <= 3 and all(d.textlength(l, font=f_h) <= max_tw for l in lines):
+            has_orphan = len(lines) >= 2 and len(lines[-1].strip()) <= 4
+            if len(lines) <= 3 and all(d.textlength(l, font=f_h) <= max_tw for l in lines) and not (has_orphan and size >= 44):
                 break
-            size -= 4
+            size -= 3
         lines = lines[:3]
 
         line_step = int(size * 1.24)
         total_th = len(lines) * line_step
-        y = 975 + max(0, (240 - total_th) // 2)
-        for i, line in enumerate(lines):
-            lw = int(d.textlength(line, font=f_h))
-            x = (W - lw) // 2
-            text_col = (56, 189, 248, 255) if (len(lines) >= 2 and i == len(lines) - 1) else (248, 250, 252, 255)
-            d.text((x, y + 3), line, font=f_h, fill=(0, 0, 0, 140))
-            d.text((x, y), line, font=f_h, fill=text_col)
-            y += line_step
+        title_y0 = 1054
+        # Chap vertikal toza moviy aksent chizig'i
+        bar_h = max(72, min(200, total_th - 4))
+        d.rounded_rectangle([(pad_x, title_y0 + 4), (pad_x + 7, title_y0 + 4 + bar_h)], radius=4, fill=(2, 132, 199, 255))
 
-        # 6. Tushunarli 1-2 qatorli izoh (y = 1250..1355)
+        ty = title_y0
+        for line in lines:
+            d.text((text_x, ty), line, font=f_h, fill=(15, 23, 42, 255))
+            ty += line_step
+
+        # 5. Aniq tushuntiruvchi izoh (1-2 qator, y = ty + 14..1365)
         if cover_sub:
-            f_s = _get_font(30, heavy=False)
-            sub_lines = _wrap(d, _clean(cover_sub), f_s, content_w - 60)[:2]
-            sy = max(y + 18, 1255)
+            f_s = _get_font(27, heavy=False)
+            sub_lines = _wrap(d, _clean(cover_sub), f_s, max_tw)[:2]
+            sy = max(ty + 12, 1270 if len(lines) == 3 else ty + 14)
             for sl in sub_lines:
-                sw = d.textlength(sl, font=f_s)
-                d.text(((W - sw) / 2, sy), sl, font=f_s, fill=(148, 163, 184, 255))
-                sy += 42
+                if sy + 34 <= 1372:
+                    d.text((text_x, sy), sl, font=f_s, fill=(71, 85, 105, 255))
+                    sy += 38
 
-        # 7. Pastki sokin ajratuvchi va brend imzosi (y = 1412..1458 — 1:1 kvadrat ichida!)
-        d.line([(margin_x + 80, 1405), (W - margin_x - 80, 1405)], fill=(30, 41, 59, 255), width=2)
-        footer_txt = "WATCH REEL  •  t.me/ainewssuz" if lang == "en" else "VIDEONI KO'RING  •  t.me/ainewssuz"
-        f_ft = _get_font(23, heavy=False)
-        ftw = int(d.textlength(footer_txt, font=f_ft))
-        tx_ft = (W - ftw) // 2 + 12
-        # Kichik toza Play uchburchagi
-        d.polygon([(tx_ft - 24, 1429), (tx_ft - 24, 1445), (tx_ft - 11, 1437)], fill=(56, 189, 248, 255))
-        d.text((tx_ft, 1424), footer_txt, font=f_ft, fill=(148, 163, 184, 255))
+        # 6. Kvadrat ichidagi pastki toza chiziq va havola (y = 1388..1438)
+        d.line([(pad_x, 1388), (sq_x2 - 36, 1388)], fill=(226, 232, 240, 255), width=2)
+        f_ft = _get_font(22, heavy=False)
+        cta_l = "WATCH REEL" if lang == "en" else "VIDEONI KO'RING"
+        d.polygon([(pad_x, 1413), (pad_x, 1429), (pad_x + 13, 1421)], fill=(2, 132, 199, 255))
+        d.text((pad_x + 24, 1408), cta_l, font=f_ft, fill=(2, 132, 199, 255))
+
+        tg_txt = "t.me/ainewssuz"
+        tg_w = int(d.textlength(tg_txt, font=f_ft))
+        d.text((sq_x2 - 36 - tg_w, 1408), tg_txt, font=f_ft, fill=(100, 116, 139, 255))
 
         os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
         base.convert("RGB").save(out_path, quality=94)

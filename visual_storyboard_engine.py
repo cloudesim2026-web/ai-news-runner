@@ -39,19 +39,21 @@ def generate_flux_vertical_image(
     width: int = 768,
     height: int = 1344,
     seed: int = 42,
+    style_suffix: str | None = None,
 ) -> str | None:
     """
-    Gradio 5 REST SSE API orqali FLUX.1-schnell modelidan 9:16 vertikal fotorealistik
+    Gradio 5 REST SSE API orqali FLUX.1-schnell modelidan fotorealistik
     tasvirni ~6 soniyada bepul generatsiya qiladi (hech qanday gradio_client versiya xatosisiz!).
     """
     if os.path.exists(out_path) and os.path.getsize(out_path) > 15000:
         return out_path
 
-    full_prompt = (
-        f"{prompt.strip()}, vertical 9:16 composition, ultra-crisp cinematic lighting, "
-        f"photorealistic high contrast, vivid colors, shallow depth of field, "
-        f"strictly NO text, NO letters, NO watermarks"
+    suffix = style_suffix or (
+        "vertical 9:16 composition, ultra-crisp cinematic lighting, "
+        "photorealistic high contrast, vivid colors, shallow depth of field, "
+        "strictly NO text, NO letters, NO watermarks"
     )
+    full_prompt = f"{prompt.strip()}, {suffix}"
     headers = {"Content-Type": "application/json"}
     token = HF_TOKEN or os.getenv("HF_TOKEN", "")
     if token:
