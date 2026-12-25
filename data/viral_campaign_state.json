@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 78,
+  "last_posted_id": 79,
   "posted_ids": [
     1,
     2,
@@ -32,7 +32,7 @@
     29,
     30
   ],
-  "next_dynamic_id": 79,
+  "next_dynamic_id": 80,
   "past_titles": [
     "Sun'iy intellektni o'n barobar aqlli qilish!",
     "Besh daqiqada kodsiz sayt yaratish!",
@@ -81,12 +81,13 @@
     "Sun'iy intellekt tez orada yo'q qiladigan uchta kasb!",
     "Ikki yuz dollarlik AIni tor-mor etgan bepul ochiq model!",
     "Telefoningizdagi maxfiy AI vositasi",
-    "Sun'iy intellekt xakerlardan tezroq topdi"
+    "Sun'iy intellekt xakerlardan tezroq topdi",
+    "Besh daqiqada nol kod bilan ilova yaratish!"
   ],
-  "updated_at": "2026-12-25 13:26:17",
+  "updated_at": "2026-12-25 16:37:35",
   "today_date": "2026-12-25",
-  "today_count": 2,
-  "last_posted_ts": 1798187551,
+  "today_count": 3,
+  "last_posted_ts": 1798199493,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -170,7 +171,9 @@
     "75_uz",
     "76_uz",
     "77_uz",
-    "78_uz"
+    "78_uz",
+    "79_en",
+    "79_uz"
   ],
-  "today_en_count": 0
+  "today_en_count": 1
 }
