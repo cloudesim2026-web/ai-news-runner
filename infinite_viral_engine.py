@@ -14,7 +14,7 @@ from google import genai
 from google.genai import types
 
 from config import GEMINI_API_KEY
-from translator import MODELS, is_valid_script_text
+from translator import MODELS, is_valid_script_text, clean_ai_tells_uz
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +51,21 @@ def _get_live_news_context() -> str:
         items = collect_all_news()[:6]
         if items:
             return "\n".join(f"- {it.get('title', '')} ({it.get('source', '')})" for it in items)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning(f"Jonli yangiliklar kontekstini olishda ogohlantirish: {e}")
     return ""
+
+
+def _parse_episode_json(raw_txt: str) -> dict | None:
+    """Gemini qaytargan JSON ni markdown qobiqlaridan tozalab xavfsiz o'qiydi."""
+    cleaned = (raw_txt or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`")
+        if cleaned.lower().startswith("json"):
+            cleaned = cleaned[4:]
+        cleaned = cleaned.strip()
+    data = json.loads(cleaned)
+    return data if isinstance(data, dict) else None
 
 
 def generate_infinite_viral_episode(episode_no: int, past_titles: list[str] | None = None) -> dict | None:
@@ -81,24 +93,23 @@ STRICTLY DO NOT repeat these recent topics:
 
 CRITICAL RULES FOR BREAKING INSTAGRAM'S 150-VIEW CEILING (3-SEC HOLD + SENDS PER REACH + WATCH TIME):
 1. Return ONLY valid JSON matching the exact schema below.
-2. KILLER 1.5-SECOND HOOK (FIRST 5-7 WORDS):
-   - NEVER start with "Bugun biz...", "Yangi AI chiqdi...", or a company name!
-   - Start with an immediate pattern-interrupt, loss-aversion, or relatable shock:
-     * "To'xtang! Hali ham shunga pul to'layapsizmi?!"
-     * "O'zbekistonda to'qson to'qqiz foiz odam buni bilmaydi!"
-     * "Buni ko'rmasangiz, ertaga kech bo'ladi!"
-     * "Stop scrolling! You're still paying for this?!"
+2. SPECIFIC 3-SECOND HOOK (FIRST 5-7 WORDS — NO HOOK SLOP!):
+   - NEVER use cliché openers or AI tells: "Stop scrolling!", "To'xtang!", "Here's what nobody tells you", "Bugungi kunda...", "Shuni ta'kidlash kerakki...", "It's not X, it's Y", "Game-changer", "Unlock the power", or hype punctuation "?!".
+   - Open directly with a concrete contrast, specific time/money saved, or paradox:
+     * "Uch soatlik taqdimotni Gamma o'n soniyada yasaydi."
+     * "O'n olti dollarlik xizmat o'rniga bitta bepul sayt."
+     * "This free tool turns messy notes into a podcast in ten seconds."
 3. SHOW CONCRETE POWER & ALWAYS SPEAK THE EXACT AI NAMES OUT LOUD (100% SYNC WITH ON-SCREEN CARDS!):
    - NEVER just say "birinchi bepul AI" or "bu sayt" without saying its real name!
-   - Every real AI tool/model name shown in `cards` (e.g. Perplexity, Gamma, NotebookLM, Kling, DeepSeek, Cursor, ElevenLabs, HeyGen, Qwen) MUST be spoken clearly by name in `uz.script` and `en.script` in the EXACT SAME ORDER as the cards, together with its concrete measurable proof ("Gamma uch soatlik taqdimotni o'n soniyada yasaydi", "NotebookLM darsligingizni podkastga aylantiradi").
+   - Every real AI tool/model name shown in `cards` (e.g. Perplexity, Gamma, NotebookLM, Kling, DeepSeek, Cursor, ElevenLabs, HeyGen, Qwen) MUST be spoken clearly by name in `uz.script` and `en.script` in the EXACT SAME ORDER as the cards, together with its concrete measurable proof.
 4. HONEST LINK CTA (NEVER PROMISE AUTO-DM FOR COMMENTING 'AI'!):
    - NEVER say "Izohda AI yozing, havolani olasiz" or "Comment AI to get the link" because we do NOT use auto-DM bots!
-   - Instead, direct viewers honestly to our Telegram channel in bio (`t.me/ainewssuz`): "Barcha bepul havolalar profilimizdagi Telegram kanalda!" / "All free links are in our Telegram channel in bio!"
-5. MANDATORY "SEND TO A FRIEND" (DM SHARE) + GENUINE OPINION COMMENT TRIGGER:
-   - Instagram's #1 algorithm signal is SENDS PER REACH! End EVERY script by naming WHO to send this Reel to AND a real opinion/debate question (e.g. "Buni hoziroq talaba yoki tadbirkor do'stingizga yuboring! Siz ham buni sinab ko'rasizmi — HA yoki YO'Q, izohda yozing, bepul havola esa profilimizdagi Telegram kanalda!").
-6. ULTRA-TIGHT 12-16 SECOND VIRAL LOOP LENGTH (FOR 100%+ WATCH TIME & REPLAYS):
-   - For UZBEK (`uz.script`): **28 to 38 words** (fast, punchy 13-17 second retention!). ZERO digits (0-9) and ZERO symbols (%, $) — write all numbers as Uzbek words. End cleanly with zero filler so it loops seamlessly back to the hook!
-   - For ENGLISH (`en.script`): **28 to 38 words**, Mrwhosetheboss / Fireship ultra-hooky pacing with a DM-share trigger and genuine opinion question.
+   - Direct viewers to our Telegram channel in bio (`t.me/ainewssuz`): "Barcha bepul havolalar profilimizdagi Telegram kanalda." / "All free links are on our Telegram channel in bio."
+5. MANDATORY DM-SHARE + REAL OPINION TRIGGER:
+   - End EVERY script by naming WHO to send this Reel to AND a real opinion question (no "?!", natural tone).
+6. ULTRA-TIGHT 12-16 SECOND VIRAL LOOP LENGTH:
+   - For UZBEK (`uz.script`): **28 to 38 words**. ZERO digits (0-9) and ZERO symbols (%, $) — write all numbers as Uzbek words. Natural Uzbek tone without em-dashes in short copy.
+   - For ENGLISH (`en.script`): **28 to 38 words**, crisp factual delivery with zero fluff.
 7. Each `cards` array must have EXACTLY 4 items (`name` max 32 chars, `tokens` max 14 chars, `score` integer 91..99). Card #4 MUST point to our Telegram channel (`"Bepul havolalar: @ainewssuz"` / `"Free links: Telegram @ainewssuz"`).
 8. `cover_text` must be 3-5 punchy ALL-CAPS words (max 26 chars). `cover_sub` max 38 chars.
 
@@ -148,7 +159,7 @@ JSON SCHEMA:
   }}
 }}"""
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
+    client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=45000))
     for model_name in MODELS:
         try:
             resp = client.models.generate_content(
@@ -156,36 +167,52 @@ JSON SCHEMA:
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
-                    temperature=0.82,
+                    temperature=0.78,
                 ),
             )
-            raw_txt = (resp.text or "").strip()
-            data = json.loads(raw_txt)
+            data = _parse_episode_json(resp.text or "")
+            if not data:
+                continue
             uz = data.get("uz") or {}
             en = data.get("en") or {}
+            if not isinstance(uz, dict) or not isinstance(en, dict):
+                continue
+            if not uz.get("title") or not en.get("title"):
+                continue
             if not is_valid_script_text(uz.get("script", "")) or not is_valid_script_text(en.get("script", "")):
                 continue
 
-            for idx, c in enumerate((uz.get("cards") or [])[:4]):
+            uz["title"] = clean_ai_tells_uz(str(uz["title"]))
+            uz["script"] = clean_ai_tells_uz(str(uz["script"]))
+            uz["category"] = str(uz.get("category") or "#BEPUL_AI_SIR")
+            en["category"] = str(en.get("category") or "#AI_SECRETS")
+
+            uz_cards = [c for c in (uz.get("cards") or []) if isinstance(c, dict)][:4]
+            en_cards = [c for c in (en.get("cards") or []) if isinstance(c, dict)][:4]
+            if not uz_cards or not en_cards:
+                continue
+            for idx, c in enumerate(uz_cards):
                 c["color"] = CARD_COLORS[idx % 4]
-            for idx, c in enumerate((en.get("cards") or [])[:4]):
+            for idx, c in enumerate(en_cards):
                 c["color"] = CARD_COLORS[idx % 4]
+            uz["cards"] = uz_cards
+            en["cards"] = en_cards
 
             uz["caption"] = (
-                f"✈️ {uz['title']} — foydali bo'ladigan 1 ta do'stingizga yuborib qo'ying!\n\n"
-                f"1️⃣ {uz.get('b1', '')}\n"
-                f"2️⃣ {uz.get('b2', '')}\n"
-                f"3️⃣ {uz.get('b3', '')}\n\n"
-                f"💬 Sizningcha bu foydalimi? Fikringizni izohda yozing.\n"
-                f"👉 Barcha bepul havolalar Telegram kanalimizda (bio'da): https://t.me/ainewssuz"
+                f"⚡️ {uz['title']}\n\n"
+                f"1. {uz.get('b1', '')}\n"
+                f"2. {uz.get('b2', '')}\n"
+                f"3. {uz.get('b3', '')}\n\n"
+                f"Siz buni sinab ko'rarmidingiz? Fikringizni izohda yozing.\n"
+                f"Bepul havolalar Telegram kanalimizda (bio'da): https://t.me/ainewssuz"
             )
             en["caption"] = (
-                f"✈️ {en['title']} — send this to 1 friend who needs to see it!\n\n"
-                f"1️⃣ {en.get('b1', '')}\n"
-                f"2️⃣ {en.get('b2', '')}\n"
-                f"3️⃣ {en.get('b3', '')}\n\n"
-                f"💬 Would you try this? Drop your thoughts below.\n"
-                f"👉 All free links on our Telegram (link in bio): https://t.me/ainewssuz"
+                f"⚡️ {en['title']}\n\n"
+                f"1. {en.get('b1', '')}\n"
+                f"2. {en.get('b2', '')}\n"
+                f"3. {en.get('b3', '')}\n\n"
+                f"Would you test this in your workflow? Share your take below.\n"
+                f"Direct links on Telegram (link in bio): https://t.me/ainewssuz"
             )
             logger.info(f"✨ Cheksiz Viral Engine ({model_name}) #{episode_no}-qismni yaratdi: {uz['title']}")
             return {"id": episode_no, "uz": uz, "en": en}

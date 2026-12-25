@@ -11,13 +11,14 @@ Premium Ovozlar (100% Bexato Studiya Diktorlari):
 from __future__ import annotations
 
 import os
+import re
+import json
 import wave
 import shutil
 import asyncio
 import hashlib
 import logging
 import subprocess
-import urllib.parse
 import requests
 
 from config import DATA_DIR, IMAGES_DIR, GEMINI_API_KEY, HF_TOKEN
@@ -43,19 +44,23 @@ def _save_pcm_to_wav(pcm_bytes: bytes, wav_path: str, sample_rate: int = 24000) 
         return False
 
 
+def _get_ffmpeg_exe() -> str:
+    """imageio_ffmpeg yoki tizim ffmpeg binarini qaytaradi."""
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
 def _apply_atempo_125x(file_path: str) -> str:
     """Audio tezligini tabiiy ohangni (pitch) saqlagan holda 1.25x ga tezlashtiradi."""
     if not file_path or not os.path.exists(file_path):
         return file_path
+    base, ext = os.path.splitext(file_path)
+    fast_path = f"{base}_125x{ext}"
     try:
-        try:
-            import imageio_ffmpeg
-            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-        except Exception:
-            ffmpeg_exe = "ffmpeg"
-
-        base, ext = os.path.splitext(file_path)
-        fast_path = f"{base}_125x{ext}"
+        ffmpeg_exe = _get_ffmpeg_exe()
         cmd = [
             ffmpeg_exe,
             "-y",
@@ -65,15 +70,109 @@ def _apply_atempo_125x(file_path: str) -> str:
             "atempo=1.25",
             fast_path,
         ]
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
         if res.returncode == 0 and os.path.exists(fast_path) and os.path.getsize(fast_path) > 2000:
             os.replace(fast_path, file_path)
             logger.info("⚡ Ovoz tezligi 1.25x ga oshirildi.")
-        elif os.path.exists(fast_path):
-            os.remove(fast_path)
+        elif res.returncode != 0:
+            logger.warning(f"atempo=1.25 xatolik (code={res.returncode}): {(res.stderr or '')[-200:]}")
     except Exception as e:
         logger.warning(f"1.25x tezlashtirishda xatolik (asl tezlikda qoladi): {e}")
+    finally:
+        if os.path.exists(fast_path):
+            try:
+                os.remove(fast_path)
+            except OSError:
+                pass
     return file_path
+
+
+def normalize_video_audio_loudness(
+    video_path: str,
+    target_i: float = -14.0,
+    target_tp: float = -1.5,
+    target_lra: float = 11.0,
+) -> bool:
+    """
+    Reels/Shorts platforma standarti (-14 LUFS, true peak <= -1 dBTP) bo'yicha
+    videoning audio trekini ikki bosqichli FFmpeg loudnorm bilan normallashtiradi.
+    Videoni qayta kodlamaydi (-c:v copy) va streaming uchun +faststart qo'shadi.
+    """
+    if not video_path or not os.path.exists(video_path):
+        return False
+
+    ffmpeg_exe = _get_ffmpeg_exe()
+    base, ext = os.path.splitext(video_path)
+    tmp_path = f"{base}_lufs{ext}"
+
+    try:
+        # 1-bosqich: Integratsiyalashgan LUFS va True Peak ko'rsatkichlarini o'lchash
+        cmd_measure = [
+            ffmpeg_exe,
+            "-y",
+            "-i",
+            video_path,
+            "-vn",
+            "-af",
+            f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:print_format=json",
+            "-f",
+            "null",
+            "-",
+        ]
+        res1 = subprocess.run(cmd_measure, capture_output=True, text=True, timeout=60)
+        m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", res1.stderr or "", re.DOTALL)
+        if not m:
+            return False
+
+        stats = json.loads(m.group(0))
+        input_i_raw = str(stats.get("input_i", ""))
+        if not input_i_raw or "inf" in input_i_raw.lower():
+            return False
+
+        # 2-bosqich: O'lchangan qiymatlar bilan aniq chiziqli normalizatsiya (-c:v copy)
+        af_pass2 = (
+            f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:"
+            f"measured_I={stats['input_i']}:"
+            f"measured_TP={stats['input_tp']}:"
+            f"measured_LRA={stats['input_lra']}:"
+            f"measured_thresh={stats['input_thresh']}:"
+            f"offset={stats['target_offset']}:linear=true"
+        )
+        cmd_apply = [
+            ffmpeg_exe,
+            "-y",
+            "-i",
+            video_path,
+            "-c:v",
+            "copy",
+            "-af",
+            af_pass2,
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            tmp_path,
+        ]
+        res2 = subprocess.run(cmd_apply, capture_output=True, text=True, timeout=90)
+        if res2.returncode == 0 and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 10000:
+            os.replace(tmp_path, video_path)
+            logger.info(
+                f"🔊 Audio -14 LUFS ga normallashtirildi "
+                f"(oldin={stats['input_i']} LUFS -> maqsad={target_i} LUFS, TP<={target_tp} dBTP)"
+            )
+            return True
+        logger.warning(f"loudnorm 2-bosqich ogohlantirish: {(res2.stderr or '')[-200:]}")
+    except Exception as e:
+        logger.warning(f"Audio loudness normalizatsiya ogohlantirish: {e}")
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+    return False
 
 
 TTS_MODELS = [
@@ -158,7 +257,7 @@ def generate_news_voiceover(
             from google import genai
             from google.genai import types
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=60000))
             chosen_voice = voice_style if voice_style in ("Charon", "Orus", "Fenrir", "Puck", "Aoede") else "Charon"
 
             def _synthesize_chunk(chunk_text: str) -> bytes:
@@ -182,7 +281,14 @@ def generate_news_voiceover(
                                 ),
                             ),
                         )
-                        data = resp.candidates[0].content.parts[0].inline_data.data or b""
+                        cands = getattr(resp, "candidates", None) or []
+                        parts = getattr(cands[0].content, "parts", None) or [] if cands and cands[0].content else []
+                        data = b""
+                        for part in parts:
+                            inline = getattr(part, "inline_data", None)
+                            if inline and getattr(inline, "data", None):
+                                data = inline.data
+                                break
                         if data:
                             logger.info(f"🔊 Studio TTS model ishlatildi: {tts_model}")
                             return data
@@ -222,8 +328,15 @@ def generate_news_voiceover(
         asyncio.run(_run_fallback())
         if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 1000:
             return mp3_path
+        if os.path.exists(mp3_path):
+            os.remove(mp3_path)
     except Exception as e:
         logger.warning(f"Fallback TTS xatolik: {e}")
+        if os.path.exists(mp3_path):
+            try:
+                os.remove(mp3_path)
+            except OSError:
+                pass
 
     return None
 
@@ -262,7 +375,7 @@ def generate_hf_image(title: str, source: str) -> str | None:
             from PIL import Image
             import io
 
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=60000))
             for img_model in ("gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"):
                 try:
                     resp = client.models.generate_content(
@@ -270,13 +383,18 @@ def generate_hf_image(title: str, source: str) -> str | None:
                         contents=prompt,
                         config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
                     )
-                    for part in resp.candidates[0].content.parts:
-                        if part.inline_data and part.inline_data.data:
-                            im = Image.open(io.BytesIO(part.inline_data.data)).convert("RGB")
+                    cands = getattr(resp, "candidates", None) or []
+                    parts = getattr(cands[0].content, "parts", None) or [] if cands and cands[0].content else []
+                    for part in parts:
+                        inline = getattr(part, "inline_data", None)
+                        if inline and getattr(inline, "data", None):
+                            with Image.open(io.BytesIO(inline.data)) as raw_im:
+                                im = raw_im.convert("RGB")
                             im.save(out_path, "JPEG", quality=94)
                             logger.info(f"🎨 {img_model} orqali AI sahna surati yaratildi: {out_path}")
                             return out_path
-                except Exception:
+                except Exception as img_err:
+                    logger.warning(f"Gemini Image ({img_model}) ogohlantirish: {img_err}")
                     continue
         except Exception as e:
             logger.warning(f"Gemini Image generatsiyasida xatolik: {e}")
@@ -312,7 +430,7 @@ def generate_hf_broll_video(
             if vid_file and os.path.exists(str(vid_file)):
                 shutil.copy(str(vid_file), out_video)
                 return out_video
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning(f"HF B-roll ({space_id}) ogohlantirish: {e}")
 
     return None

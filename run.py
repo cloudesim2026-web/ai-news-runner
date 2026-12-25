@@ -4,6 +4,7 @@ Har X soatda yangiliklar yig'ib, tarjima qilib, post qiladi.
 """
 from __future__ import annotations
 
+import os
 import sys
 import signal
 import logging
@@ -11,25 +12,34 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
 
-from config import POST_INTERVAL_HOURS
+from config import DATA_DIR, POST_INTERVAL_HOURS
 from database import init_db
 from main import process_and_post
 
+os.makedirs(DATA_DIR, exist_ok=True)
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     handlers=[
         logging.StreamHandler(),
-        logging.FileHandler("data/bot.log", encoding="utf-8"),
+        logging.FileHandler(os.path.join(DATA_DIR, "bot.log"), encoding="utf-8"),
     ],
 )
 logger = logging.getLogger(__name__)
 
 
+def _safe_process_job():
+    """Scheduler job ichidagi kutilmagan xatoliklarni to'liq loglab ushlab qoladi."""
+    try:
+        process_and_post()
+    except Exception:
+        logger.exception("❌ Rejalashtirilgan post jarayonida kutilmagan xatolik yuz berdi")
+
+
 def graceful_shutdown(signum, frame):
     """Dasturni to'xtatish signalini ushlaydi."""
-    logger.info("🛑 To'xtatish signali qabul qilindi. Yopilmoqda...")
-    sys.exit(0)
+    logger.info(f"🛑 To'xtatish signali ({signum}) qabul qilindi. Yopilmoqda...")
+    raise KeyboardInterrupt()
 
 
 def run_scheduler():
@@ -57,7 +67,7 @@ def run_scheduler():
     for h in posting_hours:
         minute = 30 if h in [12, 15, 18] else 0
         scheduler.add_job(
-            process_and_post,
+            _safe_process_job,
             trigger=CronTrigger(hour=h, minute=minute, timezone=tashkent_tz),
             id=f"post_{h}_{minute}",
             name=f"Post {h:02d}:{minute:02d}",
@@ -68,7 +78,7 @@ def run_scheduler():
 
     # 2. Shuningdek, har 3 soatda yangi dolzarb yangiliklarni tekshirib turish
     scheduler.add_job(
-        process_and_post,
+        _safe_process_job,
         trigger=IntervalTrigger(hours=3, timezone=tashkent_tz),
         id="interval_check",
         name="Doimiy Yangiliklar Tekshiruvi",
@@ -79,7 +89,7 @@ def run_scheduler():
 
     # Birinchi ishga tushirish — darhol
     logger.info("🚀 Birinchi ishga tushirish...")
-    process_and_post()
+    _safe_process_job()
 
     logger.info("⏳ Keyingi postlar rejalashtirildi. Kutilmoqda...")
 
@@ -87,7 +97,7 @@ def run_scheduler():
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):
         logger.info("🛑 Bot to'xtatildi")
-        scheduler.shutdown()
+        scheduler.shutdown(wait=False)
 
 
 if __name__ == "__main__":

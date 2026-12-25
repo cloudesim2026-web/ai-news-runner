@@ -100,8 +100,15 @@ def synthesize_30lang_voice(
         if os.path.exists(out_mp3) and os.path.getsize(out_mp3) > 1500:
             logger.info(f"🌍 30+ Til Studio TTS ({lang_code.upper()} -> {voice_name}) tayyor: {out_mp3}")
             return out_mp3
+        if os.path.exists(out_mp3):
+            os.remove(out_mp3)
     except Exception as e:
         logger.warning(f"30+ til TTS xatolik ({lang_code}): {e}")
+        if os.path.exists(out_mp3):
+            try:
+                os.remove(out_mp3)
+            except OSError:
+                pass
     return None
 
 
@@ -114,8 +121,16 @@ def _extract_video_result(res) -> Optional[str]:
         return None
     if isinstance(res, dict):
         cand = res.get("video") or res.get("path") or res.get("value")
-        return str(cand) if cand and os.path.exists(str(cand)) else None
-    if isinstance(res, str) and os.path.exists(res) and res.lower().endswith((".mp4", ".webm", ".mov")):
+        cand_s = str(cand) if cand else ""
+        if cand_s and os.path.exists(cand_s) and os.path.getsize(cand_s) > 10000:
+            return cand_s
+        return None
+    if (
+        isinstance(res, str)
+        and os.path.exists(res)
+        and os.path.getsize(res) > 10000
+        and res.lower().endswith((".mp4", ".webm", ".mov"))
+    ):
         return res
     return None
 
@@ -183,7 +198,8 @@ def generate_hf_i2v_scene(
 
     try:
         from gradio_client import Client, handle_file
-    except Exception:
+    except Exception as e:
+        logger.warning(f"gradio_client topilmadi (I2V): {e}")
         return None
 
     for space_id in HF_VIDEO_SPACES:
@@ -199,7 +215,8 @@ def generate_hf_i2v_scene(
                 shutil.copy(vid, out_video_path)
                 logger.info(f"🎬 Hugging Face AI Video ({space_id}) tayyor: {out_video_path}")
                 return out_video_path
-        except Exception:
+        except Exception as e:
+            logger.info(f"ℹ️ {space_id} video yaratishda band ({str(e)[:110]}), keyingi modelga o'tilmoqda...")
             continue
 
     return None

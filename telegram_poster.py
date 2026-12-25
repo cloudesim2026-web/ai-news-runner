@@ -4,10 +4,13 @@ Telegram poster — kanalga yangilik post qiladi.
 from __future__ import annotations
 
 import os
+import re
+import html
 import logging
 import asyncio
 from telegram import Bot, InputMediaPhoto
 from telegram.constants import ParseMode
+from telegram.request import HTTPXRequest
 
 from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHANNEL_ID, TELEGRAM_POST_TEMPLATE
 from database import mark_as_posted
@@ -28,9 +31,24 @@ def format_category_hashtag(header: str) -> str:
         words = parts[1:]
     else:
         words = parts
-    clean_words = [w.replace("#", "").replace("-", "_").strip() for w in words if w.strip()]
-    tag = "_".join(clean_words).upper()
+    clean_words = []
+    for w in words:
+        cleaned = re.sub(r"[^\w]", "", w.replace("#", "").replace("-", "_"))
+        if cleaned:
+            clean_words.append(cleaned)
+    tag = "_".join(clean_words).upper() or "AI_YANGILIKLARI"
     return f"{emoji}#{tag}"
+
+
+def _truncate_words_raw(text: str, max_len: int) -> str:
+    """Matnni HTML escape'dan oldin so'z chegarasida qisqartiradi."""
+    text = (text or "").strip()
+    if len(text) <= max_len:
+        return text
+    cut = text[: max(1, max_len - 3)].rsplit(" ", 1)[0].rstrip(",;:-—")
+    if not cut:
+        cut = text[: max(1, max_len - 3)]
+    return f"{cut}..."
 
 
 async def send_to_telegram(
@@ -50,18 +68,26 @@ async def send_to_telegram(
         logger.error("❌ Telegram sozlamalari to'ldirilmagan!")
         return False
 
-    bot = Bot(token=TELEGRAM_BOT_TOKEN)
-
-    import html
+    request = HTTPXRequest(
+        connect_timeout=15.0,
+        read_timeout=30.0,
+        write_timeout=45.0,
+        media_write_timeout=60.0,
+        pool_timeout=15.0,
+    )
+    bot = Bot(token=TELEGRAM_BOT_TOKEN, request=request)
 
     # Mavzu oldiga bosiladigan # heshteg qo'yish
     hashtag_category = format_category_hashtag(category_header)
 
     # Maxsus belgilarni tozalash (HTML xatolarini oldini olish)
     safe_title = html.escape(title_uz)
-    safe_summary = html.escape(summary_uz)
     safe_source = html.escape(source)
     safe_cat = html.escape(hashtag_category)
+    safe_link = html.escape(link, quote=True)
+
+    raw_summary = summary_uz or ""
+    safe_summary = html.escape(raw_summary)
 
     # Post matnini tayyorlash
     message_text = TELEGRAM_POST_TEMPLATE.format(
@@ -69,25 +95,31 @@ async def send_to_telegram(
         title=safe_title,
         summary=safe_summary,
         source=safe_source,
-        link=link,
+        link=safe_link,
         hashtags=hashtags,
     )
 
     valid_slides = [p for p in (slides_paths or []) if p and os.path.exists(p)]
-    has_media = bool(valid_slides or (image_path and os.path.exists(image_path)))
+    single_image = image_path if (image_path and os.path.exists(image_path)) else (valid_slides[0] if len(valid_slides) == 1 else None)
+    has_media = bool(len(valid_slides) >= 2 or single_image)
 
-    # Telegram caption limiti 1024 belgi
+    # Telegram caption limiti 1024 belgi — HTML entity'larni kesib yubormaslik uchun escape'dan oldin qisqartiramiz
     if has_media and len(message_text) > 1020:
-        max_summary_len = max(50, 1020 - len(message_text) + len(safe_summary) - 3)
-        safe_summary = safe_summary[:max_summary_len] + "..."
-        message_text = TELEGRAM_POST_TEMPLATE.format(
-            category_header=safe_cat,
-            title=safe_title,
-            summary=safe_summary,
-            source=safe_source,
-            link=link,
-            hashtags=hashtags,
-        )
+        cur_limit = max(60, len(raw_summary) - (len(message_text) - 1010))
+        while cur_limit >= 40:
+            candidate_raw = _truncate_words_raw(raw_summary, cur_limit)
+            candidate_msg = TELEGRAM_POST_TEMPLATE.format(
+                category_header=safe_cat,
+                title=safe_title,
+                summary=html.escape(candidate_raw),
+                source=safe_source,
+                link=safe_link,
+                hashtags=hashtags,
+            )
+            message_text = candidate_msg
+            if len(message_text) <= 1020:
+                break
+            cur_limit -= 30
 
     try:
         if len(valid_slides) >= 2:
@@ -109,10 +141,10 @@ async def send_to_telegram(
                 for fh in opened_files:
                     try:
                         fh.close()
-                    except Exception:
+                    except OSError:
                         pass
-        elif image_path and os.path.exists(image_path):
-            with open(image_path, "rb") as photo:
+        elif single_image:
+            with open(single_image, "rb") as photo:
                 await bot.send_photo(
                     chat_id=TELEGRAM_CHANNEL_ID,
                     photo=photo,

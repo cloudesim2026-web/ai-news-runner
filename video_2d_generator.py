@@ -26,7 +26,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 from moviepy.editor import VideoClip, AudioFileClip, CompositeAudioClip
 from moviepy.audio.AudioClip import AudioArrayClip
-from moviepy.audio.fx.all import volumex, audio_loop
+from moviepy.audio.fx.all import volumex, audio_loop, audio_fadeout
 
 from config import IMAGES_DIR, DATA_DIR
 from mascot_doppi_bot import (
@@ -94,6 +94,11 @@ def _ease_out_cubic(x: float) -> float:
     return 1.0 - ((1.0 - x) ** 3)
 
 
+def _ease_in_out_cubic(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return 4.0 * x * x * x if x < 0.5 else 1.0 - ((-2.0 * x + 2.0) ** 3) / 2.0
+
+
 def _ease_out_back(x: float) -> float:
     x = max(0.0, min(1.0, x))
     c1 = 1.70158
@@ -135,18 +140,29 @@ def _crop_camera_motion(big_img: Image.Image, zoom_0_1: float, pan_x: float = 0.
 
 
 def _make_vignette_mask() -> Image.Image:
-    """Yuqori va pastki qismda yozuvlar hamda subtitr 100% o'qilishi uchun kino-vinyetka."""
-    vig = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(vig)
-    for y in range(H):
-        if y < 380:
-            a = int(175 * ((380 - y) / 380.0) ** 1.3)
-        elif y > 1220:
-            a = int(225 * min(1.0, (y - 1220) / 520.0) ** 1.15)
-        else:
-            a = 28
-        d.line([(0, y), (W, y)], fill=(6, 10, 22, a))
-    return vig
+    """Yuqori, pastki va yon chetlarda yozuvlar hamda markaziy obyekt ajralib turishi uchun kino-vinyetka."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    dx = (xx - W * 0.5) / (W * 0.5)
+    dy = (yy - H * 0.5) / (H * 0.5)
+    radial = np.clip((np.sqrt(dx * dx + dy * dy) - 0.52) / 0.88, 0.0, 1.0) ** 1.5
+    top_band = np.clip((360.0 - yy) / 360.0, 0.0, 1.0) ** 1.35 * 165.0
+    bot_band = np.clip((yy - 1180.0) / 560.0, 0.0, 1.0) ** 1.15 * 215.0
+    alpha = np.clip(22.0 + radial * 125.0 + top_band + bot_band, 0, 235).astype(np.uint8)
+    rgba = np.zeros((H, W, 4), dtype=np.uint8)
+    rgba[..., 0] = 6
+    rgba[..., 1] = 10
+    rgba[..., 2] = 22
+    rgba[..., 3] = alpha
+    return Image.fromarray(rgba, mode="RGBA")
+
+
+def _make_grain_layer(seed: int = 42, strength: int = 6) -> np.ndarray:
+    """Deterministik nozik kino donadorligi (film grain) qatlamini bir marta yaratadi."""
+    rng = np.random.default_rng(seed)
+    tile = rng.integers(-strength, strength + 1, size=(240, 240, 1), dtype=np.int16)
+    reps_y = (H // 240) + 1
+    reps_x = (W // 240) + 1
+    return np.tile(tile, (reps_y, reps_x, 1))[:H, :W, :]
 
 
 def _draw_frosted_box(
@@ -408,7 +424,7 @@ def create_2d_explainer_video(
     6-Kadrli Tezkor 'Ko'z Oldiga Keltiruvchi' (Before -> Live Prompt -> AI Scan -> Slider Wipe After)
     30fps HD Viral Reels video (.mp4) yaratadi!
     """
-    from hf_ai_engine import generate_news_voiceover
+    from hf_ai_engine import generate_news_voiceover, normalize_video_audio_loudness
     from translator import generate_viral_reel_script, is_valid_script_text
 
     clean_title = _clean(title)
@@ -461,13 +477,14 @@ def create_2d_explainer_video(
     )
 
     big_before_raw = _fit_9_16(shot_paths["before"], 1.18)
-    # BEFORE kadrini biroz xiraroq/kontrastsiz qilamiz, shunda AFTER ochilganda farqi ko'зни qamashtiradi!
+    # BEFORE kadrini biroz xiraroq/kontrastsiz qilamiz, shunda AFTER ochilganda farqi ko'zni qamashtiradi!
     big_before = ImageEnhance.Color(ImageEnhance.Brightness(big_before_raw).enhance(0.84)).enhance(0.72)
     big_action = _fit_9_16(shot_paths["action"], 1.18)
-    big_after = ImageEnhance.Color(ImageEnhance.Contrast(_fit_9_16(shot_paths["after"], 1.18)).enhance(1.08)).enhance(1.14)
+    big_after = ImageEnhance.Color(ImageEnhance.Contrast(_fit_9_16(shot_paths["after"], 1.18)).enhance(1.10)).enhance(1.14)
     cta_blurred_bg = _crop_camera_motion(big_after, 0.5).filter(ImageFilter.GaussianBlur(22))
 
     vignette_rgba = _make_vignette_mask()
+    grain_layer = _make_grain_layer(seed=42 + episode_no, strength=5)
 
     # 4. Bo'g'in va tinish belgisiga mos aniq Karaoke taymingi
     raw_tokens = [tok for tok in spoken_script.split() if _clean(tok)]
@@ -503,11 +520,12 @@ def create_2d_explainer_video(
     cover_arr = None
     if cover_image_path and os.path.exists(cover_image_path):
         try:
-            cover_arr = np.array(
-                Image.open(cover_image_path).convert("RGB").resize((W, H), Image.Resampling.LANCZOS)
-            )
-        except Exception:
-            pass
+            with Image.open(cover_image_path) as cov_im:
+                cover_arr = np.array(
+                    cov_im.convert("RGB").resize((W, H), Image.Resampling.LANCZOS)
+                )
+        except Exception as e:
+            logger.warning(f"Muqova kadrini yuklashda ogohlantirish: {e}")
 
     f_top = _get_font(25, heavy=False)
     f_step = _get_font(26)
@@ -540,21 +558,26 @@ def create_2d_explainer_video(
         )
         if vid_clip_path and os.path.exists(vid_clip_path):
             rdr = imageio.get_reader(vid_clip_path)
-            for idx_f, raw_f in enumerate(rdr):
-                if idx_f >= 75:
-                    break
-                im_f = Image.fromarray(raw_f).convert("RGB")
-                # 9:16 (W x H) markazdan to'liq qoplash
-                sc = max(W / im_f.width, H / im_f.height)
-                im_r = im_f.resize((int(im_f.width * sc) + 2, int(im_f.height * sc) + 2), Image.Resampling.BILINEAR)
-                lx = (im_r.width - W) // 2
-                ly = (im_r.height - H) // 2
-                hook_video_frames.append(im_r.crop((lx, ly, lx + W, ly + H)))
-            rdr.close()
             try:
-                os.remove(vid_clip_path)
-            except Exception:
-                pass
+                for idx_f, raw_f in enumerate(rdr):
+                    if idx_f >= 75:
+                        break
+                    im_f = Image.fromarray(raw_f).convert("RGB")
+                    # 9:16 (W x H) markazdan to'liq qoplash
+                    sc = max(W / im_f.width, H / im_f.height)
+                    im_r = im_f.resize((int(im_f.width * sc) + 2, int(im_f.height * sc) + 2), Image.Resampling.BILINEAR)
+                    lx = (im_r.width - W) // 2
+                    ly = (im_r.height - H) // 2
+                    hook_video_frames.append(im_r.crop((lx, ly, lx + W, ly + H)))
+            finally:
+                try:
+                    rdr.close()
+                except Exception:
+                    pass
+                try:
+                    os.remove(vid_clip_path)
+                except OSError:
+                    pass
             if hook_video_frames:
                 logger.info(f"🎥 Cut 1 uchun {len(hook_video_frames)} ta jonli AI video-kadr ulandi!")
     except Exception as e:
@@ -571,8 +594,8 @@ def create_2d_explainer_video(
         # KADR 1 (0 .. t_c1): PORTLOVCHI HOOK (JONLI AI VIDEO yoki SPLIT-SCREEN + KINETIK SHAKE!)
         # ═══════════════════════════════════════════════════════════════════
         if t < t_c1:
-            p = t / max(0.2, t_c1)
-            # Ilk 0.35s da keskin kamera Punch-In yaqinlashuvi + mikro-tebranish (pattern interrupt)
+            span = max(0.2, t_c1)
+            # Ilk 0.36s da keskin kamera Punch-In yaqinlashuvi + mikro-tebranish (pattern interrupt)
             z = 1.0 - 0.78 * _ease_out_cubic(min(1.0, t / 0.36))
             shake_x = int(math.sin(t * 75.0) * 14 * max(0.0, 1.0 - t / 0.28))
             im_l = _crop_camera_motion(big_before, z, pan_x=-0.2 + shake_x / 400.0)
@@ -592,19 +615,23 @@ def create_2d_explainer_video(
             d.line([(W // 2, 0), (W // 2, H)], fill=(0, 238, 255, 235), width=7)
             d.line([(W // 2, 0), (W // 2, H)], fill=(255, 255, 255, 255), width=2)
 
-            # Chap 'OLDIN' vs O'ng 'YANGI AI' yorliqlari (so'z kesilmasligi uchun avto-shrift)
+            # Chap 'OLDIN' vs O'ng 'YANGI AI' yorliqlari (9:16 safe-zone ichida)
             f_tag = _get_font(22)
-            _draw_frosted_box(frame_rgba, 44, 310, 508, 376, radius=20, fill=(185, 28, 45, 228), border=(255, 160, 170, 240), border_w=2)
-            _draw_frosted_box(frame_rgba, 572, 310, W - 44, 376, radius=20, fill=(12, 165, 112, 232), border=(120, 255, 205, 255), border_w=2)
+            _draw_frosted_box(frame_rgba, 72, 316, 512, 380, radius=20, fill=(185, 28, 45, 228), border=(255, 160, 170, 240), border_w=2)
+            _draw_frosted_box(frame_rgba, 568, 316, W - 72, 380, radius=20, fill=(12, 165, 112, 232), border=(120, 255, 205, 255), border_w=2)
             d = ImageDraw.Draw(frame_rgba)
-            d.text((66, 329), before_lbl[:24], font=f_tag, fill=(255, 255, 255, 255))
-            d.text((594, 329), after_lbl[:24], font=f_tag, fill=(255, 255, 255, 255))
+            d.text((92, 335), before_lbl[:22], font=f_tag, fill=(255, 255, 255, 255))
+            d.text((588, 335), after_lbl[:22], font=f_tag, fill=(255, 255, 255, 255))
 
-            # Markaziy kuchli Hook plitasi
-            h_lines = _wrap(d, clean_title.upper(), f_hook, W - 180)[:3]
+            # Markaziy kuchli Hook plitasi (ease-out kirish + tez chiqish + nafas olish mikro-harakati)
+            ent_h = _ease_out_back(min(1.0, t / 0.35))
+            exit_h = _ease_out_cubic(max(0.0, (t - (span - 0.16)) / 0.16))
+            breathe_y = int(math.sin(t * 2.6) * 4)
+            hook_display = hook_head if len(hook_head) >= 8 else clean_title.upper()
+            h_lines = _wrap(d, hook_display, f_hook, W - 220)[:3]
             bh_box = 68 + len(h_lines) * 68
-            by1 = 560 + int((1.0 - _ease_out_back(min(1.0, t / 0.35))) * 90)
-            _draw_frosted_box(frame_rgba, 58, by1, W - 58, by1 + bh_box, radius=34, fill=(8, 13, 28, 230), border=(0, 229, 255, 245), border_w=4)
+            by1 = 550 + int((1.0 - ent_h) * 90) - int(exit_h * 48) + breathe_y
+            _draw_frosted_box(frame_rgba, 78, by1, W - 78, by1 + bh_box, radius=34, fill=(8, 13, 28, 230), border=(0, 229, 255, 245), border_w=4)
             d = ImageDraw.Draw(frame_rgba)
             for li, hl in enumerate(h_lines):
                 lw = int(d.textlength(hl, font=f_hook))
@@ -629,36 +656,43 @@ def create_2d_explainer_video(
             lt = t - t_c1
             span = max(0.3, t_c2 - t_c1)
             p = lt / span
-            bg = _crop_camera_motion(big_before, 0.2 + 0.65 * p, pan_x=-0.3 + 0.6 * p)
+            ep = _ease_in_out_cubic(p)
+            bg = _crop_camera_motion(big_before, 0.2 + 0.65 * ep, pan_x=-0.3 + 0.6 * ep)
             frame_rgba = bg.convert("RGBA")
             frame_rgba.alpha_composite(vignette_rgba)
 
+            ent2 = _ease_out_cubic(min(1.0, lt / 0.26))
+            exit2 = _ease_out_cubic(max(0.0, (lt - (span - 0.16)) / 0.16))
+            y_slide = int((1.0 - ent2) * 38) - int(exit2 * 40)
+
             step1_txt = "STEP 1 • RAW INPUT" if lang == "en" else "1-QADAM • NIMANI KIRITASIZ?"
-            _draw_frosted_box(frame_rgba, 64, 295, 540, 362, radius=20, fill=(210, 42, 62, 232), border=(255, 190, 195, 240), border_w=2)
+            d_tmp1 = ImageDraw.Draw(frame_rgba)
+            s1_w = int(d_tmp1.textlength(step1_txt, font=f_step)) + 56
+            _draw_frosted_box(frame_rgba, 76, 308 + y_slide, min(W - 76, 76 + s1_w), 374 + y_slide, radius=20, fill=(210, 42, 62, 232), border=(255, 190, 195, 240), border_w=2)
             d = ImageDraw.Draw(frame_rgba)
-            d.text((88, 313), step1_txt, font=f_step, fill=(255, 255, 255, 255))
+            d.text((104, 326 + y_slide), step1_txt, font=f_step, fill=(255, 255, 255, 255))
 
             # Jonli AI Prompt Terminal oynasi (harfma-harf teriladi!)
-            _draw_frosted_box(frame_rgba, 64, 390, W - 64, 655, radius=30, fill=(10, 16, 32, 234), border=(0, 229, 255, 235), border_w=3)
+            _draw_frosted_box(frame_rgba, 76, 400 + y_slide, W - 76, 665 + y_slide, radius=30, fill=(10, 16, 32, 234), border=(0, 229, 255, 235), border_w=3)
             d = ImageDraw.Draw(frame_rgba)
             # macOS 3 ta nuqtacha + oyna sarlavhasi
             for ci, ccol in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
-                d.ellipse([(96 + ci * 26, 418), (112 + ci * 26, 434)], fill=ccol)
-            d.text((185, 412), "AI STUDIO • LIVE INPUT", font=f_term_hdr, fill=(148, 175, 215, 255))
+                d.ellipse([(108 + ci * 26, 428 + y_slide), (124 + ci * 26, 444 + y_slide)], fill=ccol)
+            d.text((196, 422 + y_slide), "AI STUDIO • LIVE INPUT", font=f_term_hdr, fill=(148, 175, 215, 255))
 
-            type_ratio = min(1.0, lt / max(0.4, span * 0.68))
+            type_ratio = _ease_out_cubic(min(1.0, lt / max(0.4, span * 0.68)))
             n_ch = max(1, int(len(live_prompt_str) * type_ratio))
             typed = live_prompt_str[:n_ch] + ("|" if int(t * 6) % 2 == 0 and type_ratio < 0.99 else "")
-            p_lines = _wrap(d, typed, f_term_txt, W - 200)[:2]
+            p_lines = _wrap(d, typed, f_term_txt, W - 230)[:2]
             for pi, pl in enumerate(p_lines):
-                d.text((96, 468 + pi * 44), pl, font=f_term_txt, fill=(255, 255, 255, 255))
+                d.text((108, 478 + y_slide + pi * 44), pl, font=f_term_txt, fill=(255, 255, 255, 255))
 
             btn_active = type_ratio >= 0.85
             btn_col = (16, 205, 136, 255) if btn_active else (45, 65, 105, 235)
             btn_lbl = ("GENERATING..." if lang == "en" else "AI ISHGA TUSHDI!") if btn_active else ("SEND PROMPT" if lang == "en" else "YUBORISH")
             bw_t = int(d.textlength(btn_lbl, font=f_term_hdr)) + 44
-            d.rounded_rectangle([(W - 96 - bw_t, 582), (W - 96, 632)], radius=16, fill=btn_col)
-            d.text((W - 96 - bw_t + 22, 594), btn_lbl, font=f_term_hdr, fill=(10, 18, 28, 255) if btn_active else (220, 230, 245, 255))
+            d.rounded_rectangle([(W - 108 - bw_t, 592 + y_slide), (W - 108, 642 + y_slide)], radius=16, fill=btn_col)
+            d.text((W - 108 - bw_t + 22, 604 + y_slide), btn_lbl, font=f_term_hdr, fill=(10, 18, 28, 255) if btn_active else (220, 230, 245, 255))
 
         # ═══════════════════════════════════════════════════════════════════
         # KADR 3 (t_c2 .. t_c3): 2-QADAM — AI KO'Z OLDINGIZDA ISHLAMOQDA!
@@ -667,23 +701,29 @@ def create_2d_explainer_video(
             lt = t - t_c2
             span = max(0.3, t_c3 - t_c2)
             p = lt / span
-            bg = _crop_camera_motion(big_action, 0.85 - 0.65 * p, pan_y=-0.25 + 0.5 * p)
+            ep = _ease_in_out_cubic(p)
+            bg = _crop_camera_motion(big_action, 0.85 - 0.65 * ep, pan_y=-0.25 + 0.5 * ep)
             frame_rgba = bg.convert("RGBA")
             frame_rgba.alpha_composite(vignette_rgba)
 
-            # Yuqoridan pastga tushuvchi Moviy Gologramma AI Skaner Lazeri!
-            scan_y = int(320 + 820 * ((lt / max(0.3, span * 0.85)) % 1.0))
+            # Yuqoridan pastga silliq harakatlanuvchi Moviy Gologramma AI Skaner Lazeri!
+            scan_phase = _ease_in_out_cubic((lt / max(0.3, span * 0.85)) % 1.0)
+            scan_y = int(330 + 780 * scan_phase)
             scan_overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             sd = ImageDraw.Draw(scan_overlay)
             sd.rectangle([(0, max(0, scan_y - 55)), (W, scan_y)], fill=(0, 229, 255, 48))
             sd.line([(0, scan_y), (W, scan_y)], fill=(120, 252, 255, 255), width=6)
             frame_rgba.alpha_composite(scan_overlay)
 
-            pct = min(100, int(25 + 75 * min(1.0, p * 1.15)))
+            ent3 = _ease_out_cubic(min(1.0, lt / 0.24))
+            y3 = int((1.0 - ent3) * 30)
+            pct = min(100, int(25 + 75 * _ease_out_cubic(min(1.0, p * 1.15))))
             step2_txt = f"STEP 2 • AI PROCESSING {pct}%" if lang == "en" else f"2-QADAM • AI YARATMOQDA: {pct}%"
-            _draw_frosted_box(frame_rgba, 64, 295, 620, 366, radius=22, fill=(10, 24, 52, 232), border=(0, 229, 255, 255), border_w=3)
+            d_tmp2 = ImageDraw.Draw(frame_rgba)
+            s2_w = int(d_tmp2.textlength(step2_txt, font=f_step)) + 56
+            _draw_frosted_box(frame_rgba, 76, 308 + y3, min(W - 76, 76 + s2_w), 378 + y3, radius=22, fill=(10, 24, 52, 232), border=(0, 229, 255, 255), border_w=3)
             d = ImageDraw.Draw(frame_rgba)
-            d.text((90, 315), step2_txt, font=f_step, fill=(0, 238, 255, 255))
+            d.text((104, 328 + y3), step2_txt, font=f_step, fill=(0, 238, 255, 255))
 
         # ═══════════════════════════════════════════════════════════════════
         # KADR 4 (t_c3 .. t_c4): KO'Z OLDINGIZDA NATIJA! BEFORE -> AFTER SLIDER WIPE!
@@ -692,11 +732,12 @@ def create_2d_explainer_video(
             lt = t - t_c3
             span = max(0.3, t_c4 - t_c3)
             p = lt / span
-            im_bef = _crop_camera_motion(big_before, 0.45 + 0.35 * p)
-            im_aft = _crop_camera_motion(big_after, 0.45 + 0.35 * p)
+            ep = _ease_in_out_cubic(p)
+            im_bef = _crop_camera_motion(big_before, 0.45 + 0.35 * ep)
+            im_aft = _crop_camera_motion(big_after, 0.45 + 0.35 * ep)
 
             # Slayder chapdan o'ngga supurib o'tib, xom BEFORE ni yorqin AFTER natijaga aylantiradi!
-            wipe_prog = _ease_out_cubic(min(1.0, p / 0.68))
+            wipe_prog = _ease_out_cubic(min(1.0, p / 0.65))
             split_x = int(90 + (W - 90) * wipe_prog)
 
             comp = im_bef.copy()
@@ -706,19 +747,21 @@ def create_2d_explainer_video(
 
             d = ImageDraw.Draw(frame_rgba)
             if split_x < W - 12:
-                d.line([(split_x, 220), (split_x, 1280)], fill=(0, 242, 255, 255), width=8)
-                d.line([(split_x, 220), (split_x, 1280)], fill=(255, 255, 255, 255), width=3)
+                d.line([(split_x, 240), (split_x, 1260)], fill=(0, 242, 255, 255), width=8)
+                d.line([(split_x, 240), (split_x, 1260)], fill=(255, 255, 255, 255), width=3)
                 # Slayder tutqichi (< >)
                 hy = 740
                 d.ellipse([(split_x - 34, hy - 34), (split_x + 34, hy + 34)], fill=(10, 18, 36, 245), outline=(0, 242, 255, 255), width=4)
                 d.text((split_x - 20, hy - 16), "<>", font=f_step, fill=(255, 255, 255, 255))
 
             # Natija nishoni
+            ent4 = _ease_out_back(min(1.0, lt / 0.28))
+            y4 = int((1.0 - ent4) * 28)
             bw_r = int(d.textlength(res_badge_str, font=f_badge_big)) + 64
-            bx1 = max(56, (W - bw_r) // 2)
-            _draw_frosted_box(frame_rgba, bx1, 295, min(W - 56, bx1 + bw_r), 378, radius=26, fill=(10, 155, 105, 238), border=(130, 255, 210, 255), border_w=3)
+            bx1 = max(72, (W - bw_r) // 2)
+            _draw_frosted_box(frame_rgba, bx1, 308 + y4, min(W - 72, bx1 + bw_r), 390 + y4, radius=26, fill=(10, 155, 105, 238), border=(130, 255, 210, 255), border_w=3)
             d = ImageDraw.Draw(frame_rgba)
-            d.text((bx1 + 32, 316), res_badge_str, font=f_badge_big, fill=(255, 255, 255, 255))
+            d.text((bx1 + 32, 328 + y4), res_badge_str, font=f_badge_big, fill=(255, 255, 255, 255))
 
         # ═══════════════════════════════════════════════════════════════════
         # KADR 5 (t_c4 .. t_c5): SHAFFOF FAKT KARTALARI + SAQLAB QO'YING TRIGERI!
@@ -727,29 +770,34 @@ def create_2d_explainer_video(
             lt = t - t_c4
             span = max(0.3, t_c5 - t_c4)
             p = lt / span
-            bg = _crop_camera_motion(big_after, 0.8 - 0.4 * p, pan_x=0.25 - 0.5 * p)
+            ep = _ease_in_out_cubic(p)
+            bg = _crop_camera_motion(big_after, 0.8 - 0.4 * ep, pan_x=0.25 - 0.5 * ep)
             frame_rgba = bg.convert("RGBA")
             frame_rgba.alpha_composite(vignette_rgba)
 
-            # Sariq algoritm MUHOKAMA + SAQLASH chaqiruvi (izoh va saqlash sonini oshiradi!)
+            exit5 = _ease_out_cubic(max(0.0, (lt - (span - 0.16)) / 0.16))
+            y_ex5 = -int(exit5 * 45)
+
+            # Sariq algoritm MUHOKAMA + SAQLASH chaqiruvi
             save_txt = "FREE LINKS IN BIO (@ainewssuz)!" if lang == "en" else "BEPUL HAVOLALAR BIO'DA (@ainewssuz)!"
             d_tmp = ImageDraw.Draw(frame_rgba)
             sw_t = int(d_tmp.textlength(save_txt, font=f_step)) + 56
-            _draw_frosted_box(frame_rgba, (W - sw_t) // 2, 295, (W + sw_t) // 2, 366, radius=22, fill=(255, 208, 0, 248), border=(10, 16, 28, 255), border_w=3)
+            _draw_frosted_box(frame_rgba, (W - sw_t) // 2, 308 + y_ex5, (W + sw_t) // 2, 378 + y_ex5, radius=22, fill=(255, 208, 0, 248), border=(10, 16, 28, 255), border_w=3)
             d = ImageDraw.Draw(frame_rgba)
-            d.text(((W - sw_t) // 2 + 28, 315), save_txt, font=f_step, fill=(10, 16, 28, 255))
+            d.text(((W - sw_t) // 2 + 28, 328 + y_ex5), save_txt, font=f_step, fill=(10, 16, 28, 255))
 
             for idx, c_item in enumerate(cards[:3]):
-                ap = _ease_out_back(min(1.0, max(0.0, (lt - idx * 0.22) / 0.32)))
+                ap = _ease_out_back(min(1.0, max(0.0, (lt - idx * 0.18) / 0.32)))
                 if ap <= 0.02:
                     continue
-                sx = int((1.0 - ap) * 260)
-                cy1 = 410 + idx * 165
+                sx = int((1.0 - ap) * 240)
+                idle_y = int(math.sin(t * 2.5 + idx * 1.1) * 4) if ap > 0.96 else 0
+                cy1 = 415 + idx * 165 + idle_y + y_ex5
                 _draw_frosted_box(
                     frame_rgba,
-                    68 + sx,
+                    76 + sx,
                     cy1,
-                    W - 68 + sx,
+                    W - 110 + sx,
                     cy1 + 138,
                     radius=28,
                     fill=(10, 16, 34, 218),
@@ -758,13 +806,13 @@ def create_2d_explainer_video(
                 )
                 d = ImageDraw.Draw(frame_rgba)
                 ccol = tuple(c_item.get("color", (0, 229, 255)))[:3]
-                d.ellipse([(96 + sx, cy1 + 38), (156 + sx, cy1 + 98)], fill=(*ccol, 255))
-                d.text((117 + sx, cy1 + 49), str(idx + 1), font=f_card, fill=(10, 16, 28, 255))
+                d.ellipse([(104 + sx, cy1 + 38), (164 + sx, cy1 + 98)], fill=(*ccol, 255))
+                d.text((125 + sx, cy1 + 49), str(idx + 1), font=f_card, fill=(10, 16, 28, 255))
                 cname = re.sub(r"^[1-4][.)]\s*", "", _clean(str(c_item.get("name", ""))))
-                w_lines = _wrap(d, cname, f_card, W - 290)[:2]
+                w_lines = _wrap(d, cname, f_card, W - 330)[:2]
                 ty_c = cy1 + (48 if len(w_lines) == 1 else 28)
                 for wl in w_lines:
-                    d.text((178 + sx, ty_c), wl, font=f_card, fill=(255, 255, 255, 255))
+                    d.text((186 + sx, ty_c), wl, font=f_card, fill=(255, 255, 255, 255))
                     ty_c += 38
 
         # ═══════════════════════════════════════════════════════════════════
@@ -813,9 +861,9 @@ def create_2d_explainer_video(
                 ck_x = int(tx_b + btw + 24)
                 d.line([(ck_x - 12, b_cy + 2), (ck_x - 2, b_cy + 13), (ck_x + 16, b_cy - 10)], fill=(255, 255, 255, 255), width=6)
                 ct_el = t - click_t
+                dist = 85 + 290 * _ease_out_cubic(min(1.0, ct_el / 0.55))
                 for ci in range(16):
                     ang = ci * (2 * math.pi / 16)
-                    dist = 90 + ct_el * 420
                     kx = b_cx + int(math.cos(ang) * dist)
                     ky = b_cy + int(math.sin(ang) * dist * 0.7)
                     kcol = (255, 212, 0, 255) if ci % 2 == 0 else (0, 238, 255, 255)
@@ -826,21 +874,21 @@ def create_2d_explainer_video(
             cur_y = int(1260 * (1 - cur_prog) + (b_cy + 18) * cur_prog)
             _draw_2d_cursor(d, cur_x, cur_y, scale=1.15)
 
-        # ─── YUQORI BREND BAR (har doim toza ko'rinadi, y: 205..268) ───
-        _draw_frosted_box(frame_rgba, 64, 205, 340, 268, radius=20, fill=(8, 14, 28, 195), border=(255, 255, 255, 110), border_w=2)
+        # ─── YUQORI BREND BAR (har doim 9:16 safe-zone ichida, y: 232..294) ───
+        _draw_frosted_box(frame_rgba, 76, 232, 352, 294, radius=20, fill=(8, 14, 28, 195), border=(255, 255, 255, 110), border_w=2)
         d = ImageDraw.Draw(frame_rgba)
-        d.ellipse([(84, 225), (108, 249)], fill=(255, 62, 98, 255) if int(t * 3) % 2 == 0 else (0, 229, 255, 255))
-        d.text((120, 220), "@aihabaruz", font=f_top, fill=(255, 255, 255, 255))
+        d.ellipse([(96, 251), (120, 275)], fill=(255, 62, 98, 255) if int(t * 3) % 2 == 0 else (0, 229, 255, 255))
+        d.text((132, 246), "@aihabaruz", font=f_top, fill=(255, 255, 255, 255))
 
         # ─── KADR 1..5 DAVOMIDA CHAP-PASTKI XAVFSIZ BURCHAKDA 3D GAPIRUVCHI DO'PPI-BOT! ───
         # (Instagram o'ng tarafdagi Like/Comment tugmalari hech qachon yopmaydi!)
         if t < t_c5:
             render_talking_3d_doppi_bot(
                 frame_rgba,
-                cx=178,
-                cy=1120,
+                cx=182,
+                cy=1050,
                 t=t,
-                scale=0.86,
+                scale=0.84,
                 mouth_open=cur_mouth,
                 gesture_mode="greet_explain" if t < 1.35 else "present_active",
                 point_dir="right",
@@ -848,7 +896,7 @@ def create_2d_explainer_video(
                 badge_label="DO'PPI-BOT",
             )
 
-        # ─── SEGMENT ZERO USLUBIDAGI TOZA 2-SO'ZLI OUTLINED SUBTITR (y: 1335..1435, og'ir qora qutisiz!) ───
+        # ─── SEGMENT ZERO USLUBIDAGI TOZA 2-SO'ZLI OUTLINED SUBTITR (9:16 safe-zone y: 1272..1355) ───
         speech_t = min(0.9999, max(0.0, (t - 0.18) / max(0.2, speech_dur)))
         target_w_pos = speech_t * total_weight
         w_idx = min(len(words_all) - 1, int(np.searchsorted(cum_weights, target_w_pos, side="right")))
@@ -863,7 +911,7 @@ def create_2d_explainer_video(
         spacings = [d.textlength(gw.upper(), font=fg) for gw, fg in zip(group_words, fonts_grp)]
         gap = 26
         total_w = sum(spacings) + gap * max(0, len(group_words) - 1)
-        if total_w > W - 160:
+        if total_w > W - 260:
             f_sz_reg, f_sz_pop = _get_font(36), _get_font(42)
             fonts_grp = [f_sz_pop if gi == active_in_group else f_sz_reg for gi in range(len(group_words))]
             spacings = [d.textlength(gw.upper(), font=fg) for gw, fg in zip(group_words, fonts_grp)]
@@ -874,7 +922,7 @@ def create_2d_explainer_video(
             up_w = gw.upper()
             ww = int(spacings[gi])
             fg = fonts_grp[gi]
-            wy = 1344 if gi == active_in_group else 1352
+            wy = 1272 if gi == active_in_group else 1280
             fill_col = (255, 214, 0, 255) if gi == active_in_group else (255, 255, 255, 255)
             # Soft drop shadow + crisp thick black outline (Segment Zero readability on any backdrop)
             d.text((wx, wy + 5), up_w, font=fg, fill=(0, 0, 0, 170))
@@ -888,23 +936,30 @@ def create_2d_explainer_video(
             )
             wx += ww + gap
 
-        # Pastki yorqin progress chizig'i
-        p_w = max(20, int((W - 116) * (t / duration)))
-        d.rounded_rectangle([(58, 1472), (W - 58, 1488)], radius=8, fill=(255, 255, 255, 65))
-        d.rounded_rectangle([(58, 1472), (58 + p_w, 1488)], radius=8, fill=(0, 238, 255, 255))
+        # Pastki yorqin progress chizig'i (markazlangan, safe-zone y <= 1410 ichida)
+        bar_x1, bar_x2 = 120, W - 120
+        p_w = max(20, int((bar_x2 - bar_x1) * (t / duration)))
+        d.rounded_rectangle([(bar_x1, 1392), (bar_x2, 1404)], radius=6, fill=(255, 255, 255, 65))
+        d.rounded_rectangle([(bar_x1, 1392), (bar_x1 + p_w, 1404)], radius=6, fill=(0, 238, 255, 255))
 
-        return np.array(frame_rgba.convert("RGB"))
+        rgb_arr = np.array(frame_rgba.convert("RGB"), dtype=np.int16)
+        rgb_arr = np.clip(rgb_arr + grain_layer, 0, 255).astype(np.uint8)
+        return rgb_arr
 
     output_path = os.path.join(IMAGES_DIR, f"{reel_id}.mp4")
     clip = VideoClip(make_frame, duration=duration)
+    bg_m = None
+    sfx = None
 
     audio_tracks = []
     if os.path.exists(AUDIO_BG_PATH):
         try:
             bg_m = AudioFileClip(AUDIO_BG_PATH)
-            audio_tracks.append(audio_loop(bg_m, duration=duration).fx(volumex, 0.11 if voice_clip else 0.7))
-        except Exception:
-            pass
+            bg_loop = audio_loop(bg_m, duration=duration).fx(volumex, 0.10 if voice_clip else 0.65)
+            bg_loop = bg_loop.fx(audio_fadeout, min(0.8, duration * 0.15))
+            audio_tracks.append(bg_loop)
+        except Exception as e:
+            logger.warning(f"Fon musiqasi ogohlantirish: {e}")
 
     sfx = _build_cinematic_sfx(
         duration=duration,
@@ -926,27 +981,31 @@ def create_2d_explainer_video(
         except Exception as e:
             logger.warning(f"Audio mikslash xatoligi: {e}")
 
-    clip.write_videofile(
-        output_path,
-        fps=FPS,
-        codec="libx264",
-        audio_codec="aac" if clip.audio else None,
-        preset="medium",
-        ffmpeg_params=["-crf", "19", "-pix_fmt", "yuv420p"],
-        logger=None,
-    )
-
-    if voice_clip is not None:
-        try:
-            voice_clip.close()
-        except Exception:
-            pass
-    for tmp_p in [voice_path, *shot_paths.values()]:
-        if tmp_p and tmp_p != official_image_path and os.path.exists(tmp_p):
-            try:
-                os.remove(tmp_p)
-            except Exception:
-                pass
+    try:
+        clip.write_videofile(
+            output_path,
+            fps=FPS,
+            codec="libx264",
+            audio_codec="aac" if clip.audio else None,
+            preset="medium",
+            ffmpeg_params=["-crf", "19", "-pix_fmt", "yuv420p"],
+            logger=None,
+        )
+        if clip.audio is not None:
+            normalize_video_audio_loudness(output_path)
+    finally:
+        for res_c in (clip, voice_clip, bg_m, sfx):
+            if res_c is not None:
+                try:
+                    res_c.close()
+                except Exception:
+                    pass
+        for tmp_p in [voice_path, *shot_paths.values()]:
+            if tmp_p and tmp_p != official_image_path and os.path.exists(tmp_p):
+                try:
+                    os.remove(tmp_p)
+                except OSError:
+                    pass
 
     logger.info(f"✅ Show-Don't-Tell 6-Cut Viral Video ({lang.upper()}) tayyor: {output_path}")
     return output_path

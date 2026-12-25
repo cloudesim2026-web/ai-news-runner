@@ -36,6 +36,15 @@ DISCONNECT_ALERT_FILE = os.path.join(DATA_DIR, "buffer_disconnect_alert.json")
 _CACHED_ORG_ID: Optional[str] = None
 
 
+def _safe_json(resp: requests.Response) -> dict:
+    """HTTP javobidan JSON ni xavfsiz o'qiydi (HTML/502 xatolarda yiqilmaydi)."""
+    try:
+        data = resp.json()
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
 def _check_channel_connected() -> bool:
     """
     Buffer kanalida Instagram ulanishi (OAuth) uzilib qolmaganini tekshiradi.
@@ -62,7 +71,7 @@ def _check_channel_connected() -> bool:
             timeout=15,
         )
         if resp.status_code == 200:
-            ch = resp.json().get("data", {}).get("channel") or {}
+            ch = _safe_json(resp).get("data", {}).get("channel") or {}
             if ch.get("isDisconnected") is True:
                 logger.error(
                     "❌ BUFFER KANAL UZILGAN (isDisconnected=True)! "
@@ -74,8 +83,8 @@ def _check_channel_connected() -> bool:
                     if os.path.exists(DISCONNECT_ALERT_FILE):
                         with open(DISCONNECT_ALERT_FILE, "r", encoding="utf-8") as rf:
                             last_alert = int(json.load(rf).get("last_alert_ts", 0))
-                except Exception:
-                    pass
+                except Exception as alert_read_err:
+                    logger.debug(f"Disconnect alert faylini o'qishda ogohlantirish: {alert_read_err}")
                 if TELEGRAM_BOT_TOKEN and USER_CHAT_ID and (now_ts - last_alert) > 43200:
                     try:
                         alert_txt = (
@@ -94,8 +103,8 @@ def _check_channel_connected() -> bool:
                         os.makedirs(DATA_DIR, exist_ok=True)
                         with open(DISCONNECT_ALERT_FILE, "w", encoding="utf-8") as wf:
                             json.dump({"last_alert_ts": now_ts}, wf)
-                    except Exception:
-                        pass
+                    except Exception as alert_send_err:
+                        logger.warning(f"Disconnect Telegram xabari yuborilmadi: {alert_send_err}")
                 return False
     except Exception as e:
         logger.warning(f"Buffer kanal holatini tekshirishda ogohlantirish: {e}")
@@ -127,12 +136,13 @@ def _get_buffer_org_id() -> str:
             json={"query": "{ account { organizations { id } } }"},
             timeout=15,
         )
-        orgs = resp.json().get("data", {}).get("account", {}).get("organizations", [])
-        if orgs and orgs[0].get("id"):
-            _CACHED_ORG_ID = orgs[0]["id"]
-            return _CACHED_ORG_ID
-    except Exception:
-        pass
+        if resp.status_code == 200:
+            orgs = _safe_json(resp).get("data", {}).get("account", {}).get("organizations", [])
+            if orgs and orgs[0].get("id"):
+                _CACHED_ORG_ID = orgs[0]["id"]
+                return _CACHED_ORG_ID
+    except Exception as e:
+        logger.debug(f"Buffer org_id olishda ogohlantirish: {e}")
     return BUFFER_ORG_ID_DEFAULT
 
 
@@ -153,8 +163,8 @@ def _is_duplicate_in_buffer(caption: str) -> bool:
             if fp in saved:
                 logger.warning(f"🛑 DUBLIKAT BLOKLANDI (lokal jurnalda bor): {fp[:36]}...")
                 return True
-    except Exception:
-        pass
+    except Exception as read_err:
+        logger.debug(f"Buffer lokal jurnal o'qishda ogohlantirish: {read_err}")
 
     # 2. Buffer GraphQL serveridan oxirgi postlarni jonli tekshirish
     try:
@@ -190,7 +200,7 @@ def _is_duplicate_in_buffer(caption: str) -> bool:
             timeout=20,
         )
         if resp.status_code == 200:
-            edges = resp.json().get("data", {}).get("posts", {}).get("edges", [])
+            edges = _safe_json(resp).get("data", {}).get("posts", {}).get("edges", [])
             for edge in edges:
                 node = edge.get("node") or {}
                 status = (node.get("status") or "").lower()
@@ -223,8 +233,8 @@ def _record_local_post(caption: str) -> None:
             saved.append(fp)
         with open(RECENT_BUFFER_FILE, "w", encoding="utf-8") as wf:
             json.dump(saved[-80:], wf, indent=2, ensure_ascii=False)
-    except Exception:
-        pass
+    except Exception as write_err:
+        logger.debug(f"Buffer lokal jurnal yozishda ogohlantirish: {write_err}")
 
 
 def _upload_image_to_freeimage(file_path: str) -> Optional[str]:
@@ -248,7 +258,7 @@ def _upload_image_to_freeimage(file_path: str) -> Optional[str]:
         )
 
         if resp.status_code == 200:
-            data = resp.json()
+            data = _safe_json(resp)
             image_url = data.get("image", {}).get("url")
             if image_url:
                 logger.info(f"✅ Rasm xosting qilindi: {image_url}")
@@ -266,8 +276,8 @@ def _upload_video_to_telegram_private(file_path: str) -> tuple[Optional[str], Op
     Videoni faqat adminning shaxsiy chatiga (kanalga emas!) 3 martalik retry+backoff bilan yuborib, URL oladi.
     Shu orqali jamoat kanali (@ainewssuz) toza qoladi va ConnectionResetError xatosi bartaraf etiladi.
     """
-    if not TELEGRAM_BOT_TOKEN:
-        logger.error("TELEGRAM_BOT_TOKEN o'rnatilmagan")
+    if not TELEGRAM_BOT_TOKEN or not USER_CHAT_ID:
+        logger.info("ℹ️ Telegram shaxsiy video xosting o'tkazildi (TELEGRAM_BOT_TOKEN yoki FOUNDER_CHAT_ID yo'q).")
         return None, None
 
     for attempt in range(3):
@@ -283,9 +293,9 @@ def _upload_video_to_telegram_private(file_path: str) -> tuple[Optional[str], Op
                     timeout=120,
                 )
 
-            data = resp.json()
-            if not data.get("ok"):
-                logger.warning(f"Telegram video upload xatolik (urinish {attempt + 1}/3): {data}")
+            data = _safe_json(resp)
+            if resp.status_code != 200 or not data.get("ok"):
+                logger.warning(f"Telegram video upload xatolik (urinish {attempt + 1}/3): {data or resp.status_code}")
                 time.sleep(2 * (2 ** attempt))
                 continue
 
@@ -297,7 +307,7 @@ def _upload_video_to_telegram_private(file_path: str) -> tuple[Optional[str], Op
                 params={"file_id": file_id},
                 timeout=30,
             )
-            file_data = resp2.json()
+            file_data = _safe_json(resp2)
 
             if file_data.get("ok"):
                 file_path_remote = file_data["result"]["file_path"]
@@ -409,7 +419,7 @@ def post_carousel_to_buffer(
     if _is_duplicate_in_buffer(caption):
         return True
 
-    valid_paths = [p for p in slides_paths if os.path.exists(p)]
+    valid_paths = [p for p in slides_paths if p and os.path.exists(p)]
     if not valid_paths:
         logger.error("❌ Slayd fayllari topilmadi")
         return False
@@ -481,7 +491,7 @@ def post_carousel_to_buffer(
             logger.error(f"❌ Buffer API xatolik: {resp.status_code} - {resp.text[:400]}")
             return False
 
-        data = resp.json().get("data", {}).get("createPost", {})
+        data = _safe_json(resp).get("data", {}).get("createPost", {})
         typename = data.get("__typename")
 
         if typename == "PostActionSuccess":
@@ -528,7 +538,7 @@ def post_reel_to_buffer(
     if _is_duplicate_in_buffer(caption):
         return True
 
-    if not os.path.exists(video_path):
+    if not video_path or not os.path.exists(video_path):
         logger.error(f"❌ Video fayli topilmadi: {video_path}")
         return False
 
@@ -597,12 +607,14 @@ def post_reel_to_buffer(
             logger.error(f"❌ Buffer Reels API xatolik: {resp.status_code} - {resp.text[:400]}")
             return False
 
-        data = resp.json().get("data", {}).get("createPost", {})
+        data = _safe_json(resp).get("data", {}).get("createPost", {})
         typename = data.get("__typename")
 
         if typename == "PostActionSuccess":
             post_info = data.get("post", {})
             _record_local_post(caption)
+            if link:
+                mark_as_posted(link, "instagram")
             logger.info(
                 f"🎉 Instagram Reels muvaffaqiyatli yuborildi (faqat Reels bo'limiga)! "
                 f"ID: {post_info.get('id')}, Status: {post_info.get('status')}"
@@ -612,10 +624,12 @@ def post_reel_to_buffer(
             try:
                 if not post_story:
                     return True
+                first_line = (caption or "").strip().splitlines()[0].strip() if caption else ""
+                story_text = first_line[:90] if first_line else "Yangi AI Reels chiqdi"
                 story_variables = {
                     "input": {
                         "channelId": BUFFER_CHANNEL_ID,
-                        "text": "Yangi eksklyuziv Reels! 👆",
+                        "text": story_text,
                         "assets": [{"video": {"url": video_url}}],
                         "mode": mode,
                         "schedulingType": "automatic",
@@ -637,11 +651,11 @@ def post_reel_to_buffer(
                     json={"query": mutation, "variables": story_variables},
                     timeout=60,
                 )
-                story_data = resp_story.json().get("data", {}).get("createPost", {})
-                if story_data.get("__typename") == "PostActionSuccess":
+                story_data = _safe_json(resp_story).get("data", {}).get("createPost", {})
+                if resp_story.status_code == 200 and story_data.get("__typename") == "PostActionSuccess":
                     logger.info("🎉 Instagram Story ham avtomatik joylandi!")
                 else:
-                    logger.warning(f"Story joylash natijasi: {story_data}")
+                    logger.warning(f"Story joylash natijasi ({resp_story.status_code}): {story_data}")
             except Exception as e:
                 logger.warning(f"Story joylashda xatolik: {e}")
 
@@ -656,7 +670,7 @@ def post_reel_to_buffer(
         return False
 
     finally:
-        if msg_id and mode == "shareNow":
+        if msg_id and mode == "shareNow" and USER_CHAT_ID:
             time.sleep(25)
             try:
                 requests.post(
@@ -664,8 +678,8 @@ def post_reel_to_buffer(
                     data={"chat_id": USER_CHAT_ID, "message_id": msg_id},
                     timeout=10,
                 )
-            except Exception:
-                pass
+            except Exception as del_err:
+                logger.debug(f"Vaqtinchalik Telegram video o'chirishda ogohlantirish: {del_err}")
 
 
 def post_single_to_buffer(
@@ -674,6 +688,9 @@ def post_single_to_buffer(
     link: str = "",
 ) -> bool:
     """Yakka rasm bilan post joylash."""
+    if not image_path or not os.path.exists(image_path):
+        logger.error(f"❌ Rasm fayli topilmadi: {image_path}")
+        return False
     return post_carousel_to_buffer(
         slides_paths=[image_path],
         caption=caption,

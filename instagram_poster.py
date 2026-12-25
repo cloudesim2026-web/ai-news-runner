@@ -15,14 +15,14 @@ from instagrapi.exceptions import (
     TwoFactorRequired,
 )
 
-from config import INSTAGRAM_USERNAME, INSTAGRAM_PASSWORD, IMAGES_DIR
+from config import INSTAGRAM_USERNAME, INSTAGRAM_PASSWORD, DATA_DIR
 from database import mark_as_posted
 
 logger = logging.getLogger(__name__)
 
 INSTAGRAM_SESSIONID = os.getenv("INSTAGRAM_SESSIONID", "")
 _insta_client: InstaClient | None = None
-_session_file = os.path.join(IMAGES_DIR, "..", "data", "insta_session.json")
+_session_file = os.path.join(DATA_DIR, "insta_session.json")
 
 
 def _get_client() -> InstaClient | None:
@@ -34,6 +34,8 @@ def _get_client() -> InstaClient | None:
 
     cl = InstaClient()
     cl.delay_range = [2, 5]
+    cl.request_timeout = 30
+    os.makedirs(DATA_DIR, exist_ok=True)
 
     # 1-usul: Tayyor sessionid orqali (eng xavfsiz va 2FA talab qilmaydigan usul)
     if INSTAGRAM_SESSIONID:
@@ -67,15 +69,18 @@ def _get_client() -> InstaClient | None:
     try:
         # Patch encryption public keys if needed
         def patched_password_publickeys(self):
-            resp = self.private.post("https://i.instagram.com/api/v1/launcher/sync/")
-            publickeyid = int(resp.headers.get("ig-set-password-encryption-key-id"))
+            resp = self.private.post("https://i.instagram.com/api/v1/launcher/sync/", timeout=30)
+            raw_key_id = resp.headers.get("ig-set-password-encryption-key-id")
             publickey = resp.headers.get("ig-set-password-encryption-pub-key")
-            return publickeyid, publickey
+            if not raw_key_id or not publickey:
+                raise RuntimeError("Instagram encryption public keys topilmadi")
+            return int(raw_key_id), publickey
 
         InstaClient.password_publickeys = patched_password_publickeys
 
         cl = InstaClient()
         cl.delay_range = [2, 5]
+        cl.request_timeout = 30
         cl.login(INSTAGRAM_USERNAME, INSTAGRAM_PASSWORD)
         cl.dump_settings(_session_file)
         _insta_client = cl
@@ -101,12 +106,13 @@ def post_carousel_to_instagram(
     """
     Instagram'ga 4 slaydli Karusel post joylaydi.
     """
+    global _insta_client
     cl = _get_client()
     if cl is None:
         return False
 
     try:
-        paths = [Path(p) for p in slides_paths if os.path.exists(p)]
+        paths = [Path(p) for p in slides_paths if p and os.path.exists(p)]
         if not paths:
             logger.error("❌ Karusel slayd fayllari topilmadi")
             return False
@@ -121,6 +127,10 @@ def post_carousel_to_instagram(
             return True
         return False
 
+    except LoginRequired as e:
+        logger.warning(f"⚠️ Instagram sessiyasi tugagan, qayta login kerak: {e}")
+        _insta_client = None
+        return False
     except Exception as e:
         logger.error(f"❌ Instagram karusel yuklashda xatolik: {e}")
         return False
@@ -132,6 +142,11 @@ def post_to_instagram(
     link: str,
 ) -> bool:
     """Yagona rasm joylash (oddiy holatda)."""
+    global _insta_client
+    if not image_path or not os.path.exists(image_path):
+        logger.error(f"❌ Instagram rasm fayli topilmadi: {image_path}")
+        return False
+
     cl = _get_client()
     if cl is None:
         return False
@@ -143,6 +158,10 @@ def post_to_instagram(
             logger.info(f"✅ Instagram'ga post joylandi: {caption[:50]}...")
             time.sleep(30)
             return True
+        return False
+    except LoginRequired as e:
+        logger.warning(f"⚠️ Instagram sessiyasi tugagan, qayta login kerak: {e}")
+        _insta_client = None
         return False
     except Exception as e:
         logger.error(f"❌ Instagram rasm yuklashda xatolik: {e}")

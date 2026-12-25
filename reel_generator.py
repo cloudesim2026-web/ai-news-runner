@@ -20,7 +20,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from moviepy.editor import VideoClip, VideoFileClip, AudioFileClip, CompositeAudioClip
 from moviepy.audio.AudioClip import AudioArrayClip
-from moviepy.audio.fx.all import audio_loop, volumex
+from moviepy.audio.fx.all import audio_loop, volumex, audio_fadeout
 
 from config import IMAGES_DIR, BASE_DIR, DATA_DIR
 from mascot_doppi_bot import render_talking_3d_doppi_bot, extract_audio_envelope
@@ -49,6 +49,23 @@ TEXT_MUTED = (90, 106, 130)
 
 LOGO_PATH = os.path.join(IMAGES_DIR, "brand_logo.jpg")
 AUDIO_PATH = os.path.join(BASE_DIR, "data", "tech_beat.mp3")
+
+
+def _ease_out_cubic(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return 1.0 - ((1.0 - x) ** 3)
+
+
+def _ease_in_out_cubic(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return 4.0 * x * x * x if x < 0.5 else 1.0 - ((-2.0 * x + 2.0) ** 3) / 2.0
+
+
+def _make_grain_layer(seed: int = 77, strength: int = 4) -> np.ndarray:
+    """Yorug' Liquid Glass uchun nozik deterministik donadorlik qatlami."""
+    rng = np.random.default_rng(seed)
+    tile = rng.integers(-strength, strength + 1, size=(240, 240, 1), dtype=np.int16)
+    return np.tile(tile, ((HEIGHT // 240) + 1, (WIDTH // 240) + 1, 1))[:HEIGHT, :WIDTH, :]
 
 
 def _get_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -255,7 +272,8 @@ def _generate_uzbek_voiceover(
             try:
                 from translator import generate_viral_reel_script
                 script = generate_viral_reel_script(clean_t, clean_s, "AI News")
-            except Exception:
+            except Exception as e:
+                logger.warning(f"Ssenariy generator zaxirasiga o'tildi: {e}")
                 script = (
                     f"{clean_t}! {clean_s[:180]} "
                     f"To'liq tahlil va bepul havolalar Telegram kanalimizda!"
@@ -302,6 +320,16 @@ def _create_liquid_backdrop() -> Image.Image:
     _draw_3d_sphere(img, 135, 310, 75, (0, 180, 255))
     _draw_3d_sphere(img, WIDTH - 120, 920, 85, (165, 85, 255))
     _draw_3d_sphere(img, 150, 1365, 65, (0, 210, 170))
+
+    # Nozik chet vinyetkasi (chuqurlik va kontrast uchun)
+    yy, xx = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
+    dx = (xx - WIDTH * 0.5) / (WIDTH * 0.5)
+    dy = (yy - HEIGHT * 0.5) / (HEIGHT * 0.5)
+    edge_a = np.clip((np.sqrt(dx * dx + dy * dy) - 0.65) / 0.75, 0.0, 1.0) ** 1.4 * 46.0
+    vig_rgba = np.zeros((HEIGHT, WIDTH, 4), dtype=np.uint8)
+    vig_rgba[..., :3] = (14, 22, 42)
+    vig_rgba[..., 3] = edge_a.astype(np.uint8)
+    img = Image.alpha_composite(img.convert("RGBA"), Image.fromarray(vig_rgba, mode="RGBA")).convert("RGB")
 
     return img
 
@@ -588,11 +616,14 @@ def create_reel_video(
     cover_frame_arr = None
     if cover_image_path and os.path.exists(cover_image_path):
         try:
-            cover_frame_arr = np.array(
-                Image.open(cover_image_path).convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
-            )
+            with Image.open(cover_image_path) as cov_im:
+                cover_frame_arr = np.array(
+                    cov_im.convert("RGB").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+                )
         except Exception as e:
             logger.warning(f"Muqova kadrini yuklashda xatolik: {e}")
+
+    grain_layer = _make_grain_layer(seed=77, strength=4)
 
     def make_frame(t: float) -> np.ndarray:
         # 0-kadr (~0.16s = 4 kadr): Reels muqovasi (Instagram thumbnailOffset=0 uchun)
@@ -609,15 +640,21 @@ def create_reel_video(
 
         progress = min(1.0, max(0.0, t / duration))
 
-        # 4.2. Multi-Scene 3D AI Visual + Camera Punch-In Zoom
+        # 4.2. Multi-Scene 3D AI Visual + Eased Camera Punch-In Zoom (hech qanday chiziqli harakatsiz!)
         active_scene_img = article_img
         if len(scene_imgs) >= 2:
             s_idx = min(len(scene_imgs) - 1, int(progress * len(scene_imgs)))
             active_scene_img = scene_imgs[s_idx]
             scene_local_t = (progress * len(scene_imgs)) - s_idx
-            zoom = 1.14 - 0.09 * min(1.0, scene_local_t * 2.5) if scene_local_t < 0.3 else 1.05 + 0.05 * scene_local_t
+            if scene_local_t < 0.35:
+                zoom = 1.14 - 0.09 * _ease_out_cubic(scene_local_t / 0.35)
+            else:
+                zoom = 1.05 + 0.05 * _ease_in_out_cubic((scene_local_t - 0.35) / 0.65)
         else:
-            zoom = 1.15 - 0.11 * (t / 1.2) if t < 1.2 else 1.04 + (0.06 * progress)
+            if t < 1.2:
+                zoom = 1.15 - 0.11 * _ease_out_cubic(t / 1.2)
+            else:
+                zoom = 1.04 + 0.06 * _ease_in_out_cubic((t - 1.2) / max(0.5, duration - 1.2))
 
         if broll_clip is not None and broll_clip.duration > 0:
             v_frame = broll_clip.get_frame(t % broll_clip.duration)
@@ -735,6 +772,8 @@ def create_reel_video(
                         draw.text((rx + 22, card_y + card_h - 61), mystery_txt, fill=GOLD_ACCENT, font=font_lock)
                 else:
                     time_since = t - unlock_t
+                    ent_card = _ease_out_cubic(min(1.0, time_since / 0.35))
+                    ry = ry + int((1.0 - ent_card) * 26)
                     m_color = b_row.get("color", CYAN_ACCENT)
                     card_bg = (255, 252, 240) if idx == 3 else (252, 254, 255)
                     border_col = m_color if time_since < 0.9 or idx == 3 else GLASS_BORDER
@@ -788,7 +827,7 @@ def create_reel_video(
                         width=1,
                     )
 
-                    anim_factor = min(1.0, max(0.14, time_since / 1.3))
+                    anim_factor = max(0.14, _ease_out_cubic(min(1.0, time_since / 1.15)))
                     fill_w = int(bar_bg_w * m_score * anim_factor)
                     if fill_w > 16:
                         draw.rounded_rectangle(
@@ -890,16 +929,21 @@ def create_reel_video(
             badge_label="DO'PPI-BOT",
         )
 
-        return np.array(frame)
+        return np.clip(np.array(frame, dtype=np.int16) + grain_layer, 0, 255).astype(np.uint8)
 
     # 5. Video yaratish va Studio Ovoz + SFX + Fon musiqasini ulash
+    from hf_ai_engine import normalize_video_audio_loudness
+
     clip = VideoClip(make_frame, duration=duration)
+    bg_music = None
+    sfx_clip = None
 
     audio_tracks = []
     if os.path.exists(AUDIO_PATH):
         try:
             bg_music = AudioFileClip(AUDIO_PATH)
-            bg_looped = audio_loop(bg_music, duration=duration).fx(volumex, 0.12 if voice_clip else 0.85)
+            bg_looped = audio_loop(bg_music, duration=duration).fx(volumex, 0.11 if voice_clip else 0.80)
+            bg_looped = bg_looped.fx(audio_fadeout, min(0.8, duration * 0.15))
             audio_tracks.append(bg_looped)
         except Exception as e:
             logger.warning(f"Fon musiqasida xatolik: {e}")
@@ -918,26 +962,29 @@ def create_reel_video(
         except Exception as e:
             logger.warning(f"Audio mikslashda xatolik: {e}")
 
-    clip.write_videofile(
-        output_path,
-        fps=FPS,
-        codec="libx264",
-        audio_codec="aac" if clip.audio else None,
-        preset="veryfast",
-        logger=None,
-    )
-
-    if broll_clip is not None:
-        try:
-            broll_clip.close()
-        except Exception:
-            pass
-
-    if voice_path and os.path.exists(voice_path):
-        try:
-            os.remove(voice_path)
-        except Exception:
-            pass
+    try:
+        clip.write_videofile(
+            output_path,
+            fps=FPS,
+            codec="libx264",
+            audio_codec="aac" if clip.audio else None,
+            preset="veryfast",
+            logger=None,
+        )
+        if clip.audio is not None:
+            normalize_video_audio_loudness(output_path)
+    finally:
+        for res_c in (clip, voice_clip, bg_music, broll_clip, sfx_clip):
+            if res_c is not None:
+                try:
+                    res_c.close()
+                except Exception:
+                    pass
+        if voice_path and os.path.exists(voice_path):
+            try:
+                os.remove(voice_path)
+            except OSError:
+                pass
 
     logger.info(f"✅ 3D Spatial Liquid Glass Reels ({lang.upper()}) tayyor: {output_path}")
     return output_path

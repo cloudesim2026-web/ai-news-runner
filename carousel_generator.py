@@ -40,6 +40,24 @@ TEXT_DIM = (148, 163, 184)
 LOGO_PATH = os.path.join(IMAGES_DIR, "brand_logo.jpg")
 
 
+def _wrap_text(draw: ImageDraw.ImageDraw, text: str, font, max_w: int) -> list[str]:
+    """Matnni piksel kengligi bo'yicha silliq o'raydi (shrift o'lchamidan qat'i nazar toshib ketmaydi)."""
+    words = (text or "").split()
+    lines: list[str] = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip()
+        if draw.textlength(cand, font=font) <= max_w:
+            cur = cand
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 def _clean_text(text: str) -> str:
     """Fontlarda □ to'rtburchak chiqmasligi uchun barcha emojilarni tozalaydi."""
     if not text:
@@ -167,11 +185,11 @@ def _draw_top_nav(
 
     if os.path.exists(LOGO_PATH):
         try:
-            logo_img = Image.open(LOGO_PATH).convert("RGBA")
-            logo_img = logo_img.resize((48, 48), Image.Resampling.LANCZOS)
+            with Image.open(LOGO_PATH) as raw_logo:
+                logo_img = raw_logo.convert("RGBA").resize((48, 48), Image.Resampling.LANCZOS)
             base_img.paste(logo_img, (72, 56), logo_img)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug(f"Logo yuklashda ogohlantirish: {e}")
 
     font_nick = get_font(26)
     draw.text((130, 68), "@aihabaruz", fill=TEXT_DARK, font=font_nick)
@@ -235,7 +253,8 @@ def create_carousel_slides(
     # 1. Asosiy surat (HECH QANDAY pastki ma'lumot kesilib qolmasligi uchun to'liq sig'diriladi + orqasi blur fon!)
     if official_image_path and os.path.exists(official_image_path):
         try:
-            art_img = Image.open(official_image_path).convert("RGB")
+            with Image.open(official_image_path) as raw_art:
+                art_img = raw_art.convert("RGB")
             src_w, src_h = art_img.size
 
             # Orqa to'ldiruvchi yumshoq blur fon
@@ -274,10 +293,9 @@ def create_carousel_slides(
         fill=cat_color,
     )
 
-    # Sarlavha matni (o'ng tarafda 3D Do'ppi-Bot uchun toza joy qoldiriladi)
+    # Sarlavha matni (piksel bo'yicha o'raladi — o'ng tarafdagi 3D Do'ppi-Bot bilan hech qachon to'qnashmaydi!)
     font_title = get_font(42)
-    wrapped_title = textwrap.fill(clean_title, width=23)
-    title_lines = wrapped_title.split("\n")[:4]
+    title_lines = _wrap_text(draw1, clean_title, font_title, max_w=640)[:4]
     for i, line in enumerate(title_lines):
         draw1.text((card_x + 70, text_card_y + 42 + (i * 62)), line, fill=TEXT_DARK, font=font_title)
 
@@ -319,7 +337,9 @@ def create_carousel_slides(
     img1.convert("RGB").save(path1, "JPEG", quality=95)
     slides_paths.append(path1)
 
-    sentences = [s.strip() for s in clean_sum.split(".") if s.strip()]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", clean_sum) if s.strip()]
+    if not sentences and clean_sum:
+        sentences = [clean_sum]
 
     # ═════════════════════════════════════════════════════════════
     # ─── 2-SLAYD: ASOSIY VOQEA VA MOHIYAT ─────────────────────────
@@ -339,21 +359,25 @@ def create_carousel_slides(
     _draw_glass_card(img2, (60, c1_y, WIDTH - 60, c1_y + c1_h), radius=28, border_width=2)
 
     font_body = get_font(34)
-    part1 = ". ".join(sentences[:len(sentences)//2 + 1]) + "."
-    if not part1 or len(part1) < 40:
-        part1 = clean_sum[:len(clean_sum)//2]
+    part1 = sentences[0] if sentences else clean_sum[:220]
+    if len(sentences) >= 3:
+        part1 = f"{sentences[0]} {sentences[1]}"
 
-    wrapped_p1 = textwrap.fill(part1, width=32)
-    draw2.multiline_text((110, c1_y + 60), wrapped_p1, fill=TEXT_DARK, font=font_body, spacing=26)
+    p1_lines = _wrap_text(draw2, part1, font_body, WIDTH - 220)[:8]
+    draw2.multiline_text((110, c1_y + 60), "\n".join(p1_lines), fill=TEXT_DARK, font=font_body, spacing=24)
 
-    # 2. Pastki "Asosiy jihat" kartasi
+    # 2. Pastki "Asosiy jihat" kartasi (umumiy AI shablon matn o'rniga haqiqiy fakt!)
     c2_y = c1_y + c1_h + 30
     c2_h = 360
     _draw_glass_card(img2, (60, c2_y, WIDTH - 60, c2_y + c2_h), radius=26, fill=(245, 249, 255, 245), border_color=CYAN_ACCENT + (200,), border_width=1)
 
-    draw2.text((110, c2_y + 40), "MUHIM MOHIYAT", fill=CYAN_ACCENT, font=get_font(30))
-    p1_sub = "Ushbu texnologik yangilik sun'iy intellekt bozoridagi kuchlar muvozanati va tezlik samaradorligini yangi bosqichga olib chiqadi."
-    draw2.multiline_text((110, c2_y + 100), textwrap.fill(p1_sub, width=32), fill=TEXT_BODY, font=get_font(28), spacing=18)
+    draw2.text((110, c2_y + 40), "MUHIM FAKT", fill=CYAN_ACCENT, font=get_font(30))
+    if len(sentences) >= 2:
+        p1_sub = sentences[1] if len(sentences) == 2 else sentences[2]
+    else:
+        p1_sub = f"{clean_src} ma'lumotiga ko'ra: {clean_title}"
+    p1_sub_lines = _wrap_text(draw2, p1_sub, get_font(28), WIDTH - 220)[:4]
+    draw2.multiline_text((110, c2_y + 100), "\n".join(p1_sub_lines), fill=TEXT_BODY, font=get_font(28), spacing=18)
 
     render_3d_doppi_bot(img2, cx=915, cy=186, t=0.4, scale=0.52, pose="point_left", tilt_deg=-4.0)
 
@@ -370,40 +394,47 @@ def create_carousel_slides(
 
     draw3.rounded_rectangle([(60, 145), (420, 205)], radius=14, fill=GLASS_FILL, outline=PURPLE_ACCENT, width=1)
     draw3.ellipse([(85, 170), (95, 180)], fill=PURPLE_ACCENT)
-    draw3.text((110, 160), "TAHLIL VA REYTING", fill=PURPLE_ACCENT, font=get_font(28))
+    draw3.text((110, 160), "TAHLIL VA NATIJA", fill=PURPLE_ACCENT, font=get_font(28))
 
     # 1. Tahlil kartasi
     c3_h = 440
     _draw_glass_card(img3, (60, c1_y, WIDTH - 60, c1_y + c3_h), radius=28, border_width=2)
 
-    draw3.text((110, c1_y + 40), "AMALIY IMKONIYATLAR", fill=PURPLE_ACCENT, font=get_font(28))
+    draw3.text((110, c1_y + 40), "AMALIY TAFSILOTLAR", fill=PURPLE_ACCENT, font=get_font(28))
 
-    part2 = ". ".join(sentences[len(sentences)//2:]) + "."
-    if not part2 or len(part2) < 40:
+    if len(sentences) >= 4:
+        part2 = " ".join(sentences[2:])
+    elif len(sentences) >= 2:
+        part2 = sentences[-1]
+    else:
         part2 = clean_sum
 
-    wrapped_p2 = textwrap.fill(part2, width=32)
-    p2_lines = wrapped_p2.split("\n")[:4]
-    draw3.multiline_text((110, c1_y + 90), "\n".join(p2_lines), fill=TEXT_DARK, font=font_body, spacing=18)
+    p2_lines = _wrap_text(draw3, part2, font_body, WIDTH - 220)[:4]
+    draw3.multiline_text((110, c1_y + 92), "\n".join(p2_lines), fill=TEXT_DARK, font=font_body, spacing=18)
 
     # Qo'shimcha xususiyat kapsulalari
     chip_y = c1_y + 350
     draw3.rounded_rectangle([(110, chip_y), (480, chip_y + 48)], radius=12, fill=(245, 240, 255), outline=PURPLE_ACCENT, width=1)
-    draw3.text((130, chip_y + 12), "• YUQORI ANIQLIK", fill=PURPLE_ACCENT, font=get_font(22))
+    draw3.text((130, chip_y + 12), f"• MANBA: {clean_src.upper()[:16]}", fill=PURPLE_ACCENT, font=get_font(22))
 
     draw3.rounded_rectangle([(510, chip_y), (950, chip_y + 48)], radius=12, fill=(240, 248, 255), outline=CYAN_ACCENT, width=1)
-    draw3.text((530, chip_y + 12), "• TOKEN VA TEZLIK OPTIMALLIGI", fill=CYAN_ACCENT, font=get_font(22))
+    draw3.text((530, chip_y + 12), "• AMALIY QO'LLANISH", fill=CYAN_ACCENT, font=get_font(22))
 
-    # 2. Ekspert iqtibosi / Xulosasi
+    # 2. Qisqa xulosa kartasi (hech qanday shablon "resurslarni tejash" jumlasiz)
     quote_y = c1_y + c3_h + 30
     quote_h = 480
     _draw_glass_card(img3, (60, quote_y, WIDTH - 60, quote_y + quote_h), radius=26, fill=(250, 245, 255, 245), border_color=PURPLE_ACCENT + (200,), border_width=1)
 
     draw3.rounded_rectangle([(90, quote_y + 45), (96, quote_y + quote_h - 45)], radius=3, fill=PURPLE_ACCENT)
-    draw3.text((125, quote_y + 45), "EKSPERT XULOSASI", fill=PURPLE_ACCENT, font=get_font(28))
+    draw3.text((125, quote_y + 45), "NIMA UCHUN MUHIM?", fill=PURPLE_ACCENT, font=get_font(28))
 
-    quote_body = "Sun'iy intellekt modellaridagi bu o'zgarishlar dasturchilar va tadbirkorlar uchun sarflanadigan resurslarni tejash va ish unumdorligini keskin oshirishga xizmat qiladi."
-    draw3.multiline_text((125, quote_y + 110), textwrap.fill(quote_body, width=30), fill=TEXT_DARK, font=get_font(30), spacing=18)
+    quote_body = (
+        sentences[-1]
+        if len(sentences) >= 2 and sentences[-1] != part1
+        else f"{clean_title}. To'liq havola va sinov natijalari keyingi slaydda."
+    )
+    q_lines = _wrap_text(draw3, quote_body, get_font(30), WIDTH - 260)[:5]
+    draw3.multiline_text((125, quote_y + 110), "\n".join(q_lines), fill=TEXT_DARK, font=get_font(30), spacing=18)
 
     render_3d_doppi_bot(img3, cx=915, cy=188, t=0.6, scale=0.52, pose="brain", tilt_deg=3.0)
 
@@ -422,13 +453,14 @@ def create_carousel_slides(
     draw4.ellipse([(85, 170), (95, 180)], fill=CYAN_ACCENT)
     draw4.text((110, 160), "YAKUNIY XULOSA", fill=CYAN_ACCENT, font=get_font(28))
 
-    # 1. Qisqa xulosaviy fikr
+    # 1. Qisqa aniq eslatma
     s4_y = 225
     s4_h = 360
     _draw_glass_card(img4, (60, s4_y, WIDTH - 60, s4_y + s4_h), radius=28, border_width=2)
 
-    c4_text = "Sun'iy intellekt texnologiyalaridagi yangi modellar, benchmarklar, token sarfi tahlillari va foydali AI vositalarini o'zbek tilida har kuni kuzatib boring!"
-    draw4.multiline_text((110, s4_y + 60), textwrap.fill(c4_text, width=32), fill=TEXT_DARK, font=font_body, spacing=24)
+    c4_text = f"{clean_title}\n\nAsl manba: {clean_src}. Sinovdan o'tgan AI vositalari va to'liq sharh Telegram kanalimizda."
+    c4_lines = _wrap_text(draw4, c4_text, font_body, WIDTH - 220)[:5]
+    draw4.multiline_text((110, s4_y + 56), "\n".join(c4_lines), fill=TEXT_DARK, font=font_body, spacing=20)
 
     # 2. VIP Telegram Kanal Kartasi (Apple Style Action Card)
     vip_y = s4_y + s4_h + 35
@@ -437,12 +469,13 @@ def create_carousel_slides(
 
     draw4.text((110, vip_y + 60), "TELEGRAM KANALIMIZ", fill=CYAN_ACCENT, font=get_font(44))
 
-    desc_vip = "Barcha yangi modellar relizlari, to'liq tahlillar va sinovdan o'tgan dasturlash vositalari birinchi bo'lib bizning kanalda e'lon qilinadi."
-    draw4.multiline_text((110, vip_y + 140), textwrap.fill(desc_vip, width=29), fill=TEXT_BODY, font=get_font(27), spacing=14)
+    desc_vip = "Har kuni yangi AI relizlar, ochiq kodli modellar va bepul havolalar birinchi bo'lib shu yerda chiqadi."
+    vip_lines = _wrap_text(draw4, desc_vip, get_font(27), WIDTH - 360)[:4]
+    draw4.multiline_text((110, vip_y + 140), "\n".join(vip_lines), fill=TEXT_BODY, font=get_font(27), spacing=14)
 
     render_3d_doppi_bot(img4, cx=896, cy=vip_y + 195, t=0.2, scale=0.66, pose="wave", draw_shadow=True)
 
-    # Katta 3D Bosiladigan Tugma
+    # Katta 3D Bosiladigan Tugma (matn markazlangan)
     btn_y = vip_y + 360
     btn_h = 110
     draw4.rounded_rectangle(
@@ -456,7 +489,9 @@ def create_carousel_slides(
         fill=CYAN_ACCENT,
     )
     font_btn = get_font(40)
-    draw4.text((160, btn_y + 32), "Obuna bo'ling:  t.me/ainewssuz", fill=(255, 255, 255), font=font_btn)
+    btn_label = "Obuna bo'ling:  t.me/ainewssuz"
+    btn_w = int(draw4.textlength(btn_label, font=font_btn))
+    draw4.text(((WIDTH - btn_w) // 2, btn_y + 32), btn_label, fill=(255, 255, 255), font=font_btn)
 
     path4 = os.path.join(IMAGES_DIR, f"{post_id}_slide_4.jpg")
     img4.convert("RGB").save(path4, "JPEG", quality=95)
@@ -490,11 +525,11 @@ def create_telegram_card(
     _draw_glass_card(img, (60, 48, 60 + logo_w, 112), radius=16, border_width=1)
     if os.path.exists(LOGO_PATH):
         try:
-            logo_img = Image.open(LOGO_PATH).convert("RGBA")
-            logo_img = logo_img.resize((48, 48), Image.Resampling.LANCZOS)
+            with Image.open(LOGO_PATH) as raw_logo:
+                logo_img = raw_logo.convert("RGBA").resize((48, 48), Image.Resampling.LANCZOS)
             img.paste(logo_img, (72, 56), logo_img)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug(f"Telegram card logo yuklashda ogohlantirish: {e}")
     draw.text((130, 68), "@ainewssuz", fill=TEXT_DARK, font=get_font(26))
 
     font_badge = get_font(22)
@@ -512,7 +547,8 @@ def create_telegram_card(
     card_y = 145
     if official_image_path and os.path.exists(official_image_path):
         try:
-            art_img = Image.open(official_image_path).convert("RGB")
+            with Image.open(official_image_path) as raw_art:
+                art_img = raw_art.convert("RGB")
             src_w, src_h = art_img.size
 
             bg_scale = max(target_w / src_w, target_h / src_h)
@@ -549,8 +585,7 @@ def create_telegram_card(
     )
 
     font_title = get_font(42)
-    wrapped_title = textwrap.fill(clean_title, width=23)
-    title_lines = wrapped_title.split("\n")[:4]
+    title_lines = _wrap_text(draw, clean_title, font_title, max_w=640)[:4]
     for i, line in enumerate(title_lines):
         draw.text((card_x + 70, text_card_y + 42 + (i * 62)), line, fill=TEXT_DARK, font=font_title)
 
