@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 81,
+  "last_posted_id": 82,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 82,
+  "next_dynamic_id": 83,
   "past_titles": [
-    "Besh daqiqada kodsiz sayt yaratish!",
     "Google DeepMind yangi Gemini 4 Live inqilobini e'lon qildi!",
     "Kuniga 3 Soat Tejaydigan AI",
     "Bitta video orqali o'ttiz tilda gapiring!",
@@ -83,12 +82,13 @@
     "Sun'iy intellekt xakerlardan tezroq topdi",
     "Besh daqiqada nol kod bilan ilova yaratish!",
     "Pro Dizayner va Sun'iy Intellekt Tezlik Sinovi!",
-    "Bitta odam va AI agentlar yordamida butun biznesni yuritish!"
+    "Bitta odam va AI agentlar yordamida butun biznesni yuritish!",
+    "Sun'iy intellekt DNK sirini uch soatda yechdi!"
   ],
-  "updated_at": "2026-12-26 09:26:06",
+  "updated_at": "2026-12-26 13:26:23",
   "today_date": "2026-12-26",
-  "today_count": 1,
-  "last_posted_ts": 1798259349,
+  "today_count": 2,
+  "last_posted_ts": 1798274363,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -176,7 +176,8 @@
     "79_en",
     "79_uz",
     "80_uz",
-    "81_uz"
+    "81_uz",
+    "82_uz"
   ],
   "today_en_count": 0
 }
