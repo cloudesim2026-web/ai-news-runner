@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 83,
+  "last_posted_id": 84,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 84,
+  "next_dynamic_id": 85,
   "past_titles": [
-    "Kuniga 3 Soat Tejaydigan AI",
     "Bitta video orqali o'ttiz tilda gapiring!",
     "Saraton tadqiqotini soatlarda hal qiluvchi yangi AI!",
     "Bilish noqonuniydek tuyulgan to'rtta bepul AI!",
@@ -83,12 +82,13 @@
     "Pro Dizayner va Sun'iy Intellekt Tezlik Sinovi!",
     "Bitta odam va AI agentlar yordamida butun biznesni yuritish!",
     "Sun'iy intellekt DNK sirini uch soatda yechdi!",
-    "Sun'iy intellekt nega sekinlashadi?"
+    "Sun'iy intellekt nega sekinlashadi?",
+    "Hozirdan ikki ming o'ttizinchi yilgacha AI rivojlanish bosqichlari!"
   ],
-  "updated_at": "2026-12-26 17:26:31",
+  "updated_at": "2026-12-26 21:26:22",
   "today_date": "2026-12-26",
-  "today_count": 3,
-  "last_posted_ts": 1798288684,
+  "today_count": 4,
+  "last_posted_ts": 1798302587,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -179,7 +179,8 @@
     "81_uz",
     "82_uz",
     "83_en",
-    "83_uz"
+    "83_uz",
+    "84_uz"
   ],
   "today_en_count": 1
 }
