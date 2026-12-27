@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 86,
+  "last_posted_id": 87,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 87,
+  "next_dynamic_id": 88,
   "past_titles": [
-    "Bilish noqonuniydek tuyulgan to'rtta bepul AI!",
     "AI Laboratoriyasida Kutilmagan Hodisa!",
     "AI Global Shifrni Buzib Tashladi!",
     "Pullik 200 dollarlik AIni tor-mor qilgan bepul vosita!",
@@ -83,12 +82,13 @@
     "Sun'iy intellekt nega sekinlashadi?",
     "Hozirdan ikki ming o'ttizinchi yilgacha AI rivojlanish bosqichlari!",
     "Uch soatlik uy vazifasini o'n besh soniyada bajaruvchi bepul sayt",
-    "AI Ovoz Qalbaki Ovoz va Himoya"
+    "AI Ovoz Qalbaki Ovoz va Himoya",
+    "Telefon suratidan studiya reklamasi!"
   ],
-  "updated_at": "2026-12-27 13:26:08",
+  "updated_at": "2026-12-27 21:26:15",
   "today_date": "2026-12-27",
-  "today_count": 2,
-  "last_posted_ts": 1798360530,
+  "today_count": 3,
+  "last_posted_ts": 1798388936,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -183,7 +183,8 @@
     "84_uz",
     "85_uz",
     "86_uz",
+    "87_en",
     "87_uz"
   ],
-  "today_en_count": 0
+  "today_en_count": 1
 }
