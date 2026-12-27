@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 85,
+  "last_posted_id": 86,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 86,
+  "next_dynamic_id": 87,
   "past_titles": [
-    "Saraton tadqiqotini soatlarda hal qiluvchi yangi AI!",
     "Bilish noqonuniydek tuyulgan to'rtta bepul AI!",
     "AI Laboratoriyasida Kutilmagan Hodisa!",
     "AI Global Shifrni Buzib Tashladi!",
@@ -83,12 +82,13 @@
     "Sun'iy intellekt DNK sirini uch soatda yechdi!",
     "Sun'iy intellekt nega sekinlashadi?",
     "Hozirdan ikki ming o'ttizinchi yilgacha AI rivojlanish bosqichlari!",
-    "Uch soatlik uy vazifasini o'n besh soniyada bajaruvchi bepul sayt"
+    "Uch soatlik uy vazifasini o'n besh soniyada bajaruvchi bepul sayt",
+    "AI Ovoz Qalbaki Ovoz va Himoya"
   ],
-  "updated_at": "2026-12-27 09:26:21",
+  "updated_at": "2026-12-27 13:26:08",
   "today_date": "2026-12-27",
-  "today_count": 1,
-  "last_posted_ts": 1798345798,
+  "today_count": 2,
+  "last_posted_ts": 1798360530,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -181,7 +181,8 @@
     "83_en",
     "83_uz",
     "84_uz",
-    "85_uz"
+    "85_uz",
+    "86_uz"
   ],
   "today_en_count": 0
 }
