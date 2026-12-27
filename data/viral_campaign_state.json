@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 84,
+  "last_posted_id": 85,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 85,
+  "next_dynamic_id": 86,
   "past_titles": [
-    "Bitta video orqali o'ttiz tilda gapiring!",
     "Saraton tadqiqotini soatlarda hal qiluvchi yangi AI!",
     "Bilish noqonuniydek tuyulgan to'rtta bepul AI!",
     "AI Laboratoriyasida Kutilmagan Hodisa!",
@@ -83,12 +82,13 @@
     "Bitta odam va AI agentlar yordamida butun biznesni yuritish!",
     "Sun'iy intellekt DNK sirini uch soatda yechdi!",
     "Sun'iy intellekt nega sekinlashadi?",
-    "Hozirdan ikki ming o'ttizinchi yilgacha AI rivojlanish bosqichlari!"
+    "Hozirdan ikki ming o'ttizinchi yilgacha AI rivojlanish bosqichlari!",
+    "Uch soatlik uy vazifasini o'n besh soniyada bajaruvchi bepul sayt"
   ],
-  "updated_at": "2026-12-26 21:26:22",
-  "today_date": "2026-12-26",
-  "today_count": 4,
-  "last_posted_ts": 1798302587,
+  "updated_at": "2026-12-27 09:26:21",
+  "today_date": "2026-12-27",
+  "today_count": 1,
+  "last_posted_ts": 1798345798,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -180,7 +180,8 @@
     "82_uz",
     "83_en",
     "83_uz",
-    "84_uz"
+    "84_uz",
+    "85_uz"
   ],
-  "today_en_count": 1
+  "today_en_count": 0
 }
