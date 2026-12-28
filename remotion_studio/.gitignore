@@ -1,0 +1,4 @@
+node_modules/
+public/job_*/
+props_*.json
+out/

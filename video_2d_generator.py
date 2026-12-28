@@ -557,6 +557,9 @@ def create_2d_explainer_video(
     episode_no: int = 1,
     cover_image_path: str | None = None,
     official_image_path: str | None = None,
+    metric_title: str | None = None,
+    metric_value: str | None = None,
+    metric_sub: str | None = None,
 ) -> str | None:
     """
     6-Kadrli Tezkor 'Ko'z Oldiga Keltiruvchi' (Before -> Live Prompt -> AI Scan -> Slider Wipe After)
@@ -585,7 +588,7 @@ def create_2d_explainer_video(
             pregenerated_script=pregenerated_script,
         )
 
-    # 2. 1.25x Studiya ovozi
+    # 2. Sof O'zbekcha Gemini 3.1 Flash TTS (1.15x tabiiy tempo)
     voice_path = generate_news_voiceover(
         script=spoken_script,
         output_id=reel_id,
@@ -593,13 +596,16 @@ def create_2d_explainer_video(
         lang=lang,
         voice_style=voice_style,
     )
+    if lang == "uz" and (not voice_path or not os.path.exists(voice_path)):
+        logger.error("🛑 O'zbekcha Gemini 3.1 TTS ovozi tayyorlanmadi — sifatsiz/ovozsiz video chiqarilmaydi!")
+        return None
 
     voice_clip = None
     duration = 16.0
     if voice_path and os.path.exists(voice_path):
         try:
             voice_clip = AudioFileClip(voice_path)
-            duration = max(10.0, voice_clip.duration + 1.0)
+            duration = max(10.0, voice_clip.duration + 0.8)
         except Exception as e:
             logger.warning(f"Voice clip o'qishda xatolik: {e}")
 
@@ -646,6 +652,38 @@ def create_2d_explainer_video(
         for idx in range(3):
             cname = _clean(sents[idx])[:78] if idx < len(sents) else clean_title[:78]
             cards.append({"name": cname, "tokens": "AI PRO", "color": default_cols[idx]})
+
+    # 3B. ASOSIY ENGINE: HAQIQIY REMOTION 3D / 2.5D MOTION GRAPHICS STUDIO!
+    try:
+        from remotion_renderer import render_remotion_3d_reel
+
+        out_path_3d = os.path.join(IMAGES_DIR, f"{reel_id}.mp4")
+        remotion_mp4 = render_remotion_3d_reel(
+            reel_id=reel_id,
+            title=clean_title,
+            badge=f"{episode_no}-SON" if episode_no > 4 else "AI 3D",
+            category=category or "#BEPUL_AI",
+            spoken_script=spoken_script,
+            audio_path=voice_path or "",
+            duration_sec=speech_dur,
+            cover_image_path=cover_image_path,
+            shot_paths=shot_paths,
+            demo_plan=demo_plan,
+            cards=cards,
+            metric_title=metric_title or "AI NATIJASI",
+            metric_value=metric_value or str(demo_plan.get("result_badge") or "10X TEZ"),
+            metric_sub=metric_sub or clean_title,
+            out_mp4=out_path_3d,
+        )
+        if remotion_mp4 and os.path.exists(remotion_mp4):
+            if voice_clip is not None:
+                try:
+                    voice_clip.close()
+                except Exception:
+                    pass
+            return remotion_mp4
+    except Exception as rem_err:
+        logger.warning(f"⚠️ Remotion 3D engine zaxiraga o'tdi: {rem_err}")
 
     # 6 ta tezkor dinamik kadr almashuv nuqtalari (har ~2.4 soniyada yangi vizual o'zgarish!)
     t_c1 = duration * 0.16   # Split-Screen Hook tugashi

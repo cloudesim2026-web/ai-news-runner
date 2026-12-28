@@ -110,26 +110,15 @@ def run_next_viral_episode(force_episode_id: int | None = None) -> bool:
         en_data = target_ep.get("en")
 
     total_label = f"#{ep_id}" if ep_id > 30 else f"#{ep_id}/30"
-    logger.info(f"🎬 Tanlangan Viral Epizod {total_label}:")
+    logger.info(f"🎬 Tanlangan Viral Epizod {total_label} (100% O'ZBEK TILI):")
     if uz_data:
         logger.info(f"   🇺🇿 UZ: {uz_data['title']}")
-    if en_data:
-        logger.info(f"   🇬🇧 EN: {en_data['title']}")
 
-    # Asosiy e'tibor O'ZBEK segmentiga: kuniga 3-4 ta O'zbek Reels,
-    # va ularning ichidan faqat ENG QIZIQARLI 1 donasi (3-slot, prime-time) qo'shimcha INGLIZ tilida chiqadi!
-    today_cnt = int(state.get("today_count", 0))
-    today_en_cnt = int(state.get("today_en_count", 0))
-    include_en = (today_en_cnt < 1 and today_cnt >= 2) or (is_forced and today_en_cnt < 1)
-
+    # QAT'IY QOIDA: Inglizcha Reels MUTLAQO O'CHIRILGAN! Faqat sof o'zbek tilida chiqadi!
     languages = [
-        ("uz", "2D VIRAL SERIYA", "Charon", uz_data),
+        ("uz", "AI 3D STUDIO", "Charon", uz_data),
     ]
-    if include_en and en_data:
-        languages.append(("en", "2D VIRAL SERIES", "Andrew", en_data))
-        logger.info("🌍 Bugungi eng qiziqarli 1 ta slot: O'zbekcha + qo'shimcha Inglizcha (global reach) chiqadi!")
-    else:
-        logger.info("🇺🇿 O'zbek segmentiga fokus: ushbu epizod faqat O'ZBEK tilida chiqadi!")
+    logger.info("🇺🇿 Faqat sof O'ZBEK tilida 3D/Remotion Reels chiqariladi (EN mutlaqo o'chirilgan)!")
 
     any_success = False
     generated_files: list[str] = []
@@ -179,7 +168,7 @@ def run_next_viral_episode(force_episode_id: int | None = None) -> bool:
             title=lang_data["title"],
             summary=summary_text,
             category=lang_data["category"],
-            source=f"{source_prefix} #{ep_id}/30",
+            source=f"{source_prefix} #{ep_id}",
             reel_id=reel_id,
             lang=lang_code,
             custom_script=lang_data["script"],
@@ -187,6 +176,9 @@ def run_next_viral_episode(force_episode_id: int | None = None) -> bool:
             voice_style=voice_style,
             episode_no=ep_id + lang_idx,
             cover_image_path=cover_out,
+            metric_title=lang_data.get("metric_title"),
+            metric_value=lang_data.get("metric_value"),
+            metric_sub=lang_data.get("metric_sub"),
         )
 
         if not video_path or not os.path.exists(video_path):
@@ -238,7 +230,7 @@ def run_next_viral_episode(force_episode_id: int | None = None) -> bool:
         state["today_date"] = today_uzt
         state["today_count"] = int(state.get("today_count", 0)) + 1
         _save_state(state)
-        logger.info(f"🎉 VIRAL EPIZOD #{ep_id} (UZ + EN) MUVAFFAQIYATLI CHIQARILDI!")
+        logger.info(f"🎉 VIRAL EPIZOD #{ep_id} (100% O'ZBEKCHA) MUVAFFAQIYATLI CHIQARILDI!")
         return True
     else:
         logger.error(f"❌ Viral Epizod #{ep_id} Instagramga yuborishda xatolik!")

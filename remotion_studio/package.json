@@ -1,0 +1,20 @@
+{
+  "name": "aihabaruz-remotion-3d-studio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "gen-sfx": "node scripts/gen_sfx.mjs",
+    "typecheck": "tsc --noEmit",
+    "render": "remotion render"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.250",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.250"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

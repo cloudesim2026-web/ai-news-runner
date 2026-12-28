@@ -28,6 +28,8 @@ def main(ep_id: int, langs: list[str], preview_dir: str | None = None) -> int:
         ep["uz"] = VIRAL_UZ_EPISODES[ep_id]
 
     ok_count = 0
+    # QAT'IY QOIDA: Inglizcha Reels mutlaqo to'xtatilgan — faqat 'uz'!
+    langs = ["uz"]
     for idx, lang in enumerate(langs):
         d = ep.get(lang)
         if not d:

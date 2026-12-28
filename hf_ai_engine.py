@@ -53,31 +53,43 @@ def _get_ffmpeg_exe() -> str:
         return "ffmpeg"
 
 
-def _apply_atempo_125x(file_path: str) -> str:
-    """Audio tezligini tabiiy ohangni (pitch) saqlagan holda 1.25x ga tezlashtiradi."""
+def _apply_natural_pacing(file_path: str, tempo: float = 1.15) -> str:
+    """
+    Audio tezligini tabiiy ohangni (pitch) saqlagan holda 1.15x (jonli diktor tempi) ga
+    moslaydi va 0.18 soniyadan uzun o'lik pauzalarni silliq qisqartiradi.
+    """
     if not file_path or not os.path.exists(file_path):
         return file_path
     base, ext = os.path.splitext(file_path)
-    fast_path = f"{base}_125x{ext}"
+    fast_path = f"{base}_paced{ext}"
     try:
         ffmpeg_exe = _get_ffmpeg_exe()
+        af = (
+            f"atempo={tempo:.2f},"
+            "silenceremove=stop_periods=-1:stop_duration=0.18:stop_threshold=-38dB"
+        )
         cmd = [
             ffmpeg_exe,
             "-y",
             "-i",
             file_path,
             "-filter:a",
-            "atempo=1.25",
+            af,
             fast_path,
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
         if res.returncode == 0 and os.path.exists(fast_path) and os.path.getsize(fast_path) > 2000:
             os.replace(fast_path, file_path)
-            logger.info("⚡ Ovoz tezligi 1.25x ga oshirildi.")
+            logger.info(f"⚡ Ovoz tempi {tempo:.2f}x va toza pauza kesimi qo'llandi.")
         elif res.returncode != 0:
-            logger.warning(f"atempo=1.25 xatolik (code={res.returncode}): {(res.stderr or '')[-200:]}")
+            # Zaxira: faqat atempo o'zi
+            cmd2 = [ffmpeg_exe, "-y", "-i", file_path, "-filter:a", f"atempo={tempo:.2f}", fast_path]
+            res2 = subprocess.run(cmd2, capture_output=True, text=True, timeout=45)
+            if res2.returncode == 0 and os.path.exists(fast_path) and os.path.getsize(fast_path) > 2000:
+                os.replace(fast_path, file_path)
+                logger.info(f"⚡ Ovoz tezligi {tempo:.2f}x ga oshirildi.")
     except Exception as e:
-        logger.warning(f"1.25x tezlashtirishda xatolik (asl tezlikda qoladi): {e}")
+        logger.warning(f"Ovoz tempini sozlashda xatolik (asl tezlikda qoladi): {e}")
     finally:
         if os.path.exists(fast_path):
             try:
@@ -85,6 +97,20 @@ def _apply_atempo_125x(file_path: str) -> str:
             except OSError:
                 pass
     return file_path
+
+
+def _normalize_uzbek_orthography(text: str) -> str:
+    """
+    Gemini 3.1 Flash TTS o'zbek tilini 0% aksent bilan o'qishi uchun
+    o'/g' va tutuq belgilarini haqiqiy o'zbek adabiy imlosiga (oʻ, gʻ, ʼ) keltiradi.
+    """
+    if not text:
+        return ""
+    s = text.strip()
+    s = re.sub(r"([OoGg])['’`‘]", lambda m: m.group(1) + "\u02bb", s)
+    s = re.sub(r"(?<=[A-Za-z\u02bb])['’`](?=[A-Za-z])", "\u02bc", s)
+    s = s.replace("%", " foiz ").replace("$", " dollar ")
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def normalize_video_audio_loudness(
@@ -176,11 +202,18 @@ def normalize_video_audio_loudness(
 
 
 TTS_MODELS = [
-    "gemini-2.5-flash-preview-tts",
     "gemini-3.1-flash-tts-preview",
     "gemini-3.8-flash-tts",
     "gemini-3.8-flash-lite-tts",
+    "gemini-2.5-flash-preview-tts",
 ]
+
+UZ_NARRATOR_STYLE = (
+    "Native Uzbek narrator from Tashkent speaking pure literary Uzbek (O\u02bbzbek adabiy tili) "
+    "with zero foreign accent. Crisp, lively, expressive tech explainer and documentary voice "
+    "with an intriguing opening hook, clear articulation of o\u02bb, g\u02bb, q, x, h, natural pauses, "
+    "and warm confident energy."
+)
 
 
 def generate_news_voiceover(
@@ -251,56 +284,65 @@ def generate_news_voiceover(
         except Exception as e:
             logger.warning(f"Studio Neural ({lang}) xatolik, Gemini TTS ga o'tilmoqda: {e}")
 
-    # 2-BOSQICH: O'ZBEK TILI UCHUN ASOSIY — Google Gemini 3.8/2.5 Studio TTS ('Charon' emotsiyali diktor)
+    # 2-BOSQICH: O'ZBEK TILI UCHUN ASOSIY — Google Gemini 3.1 Flash TTS ('Charon' aksentsiz Toshkent adabiy diktori)
     if GEMINI_API_KEY:
         try:
+            import time as _time
             from google import genai
             from google.genai import types
 
-            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=60000))
+            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=75000))
             chosen_voice = voice_style if voice_style in ("Charon", "Orus", "Fenrir", "Puck", "Aoede") else "Charon"
 
             def _synthesize_chunk(chunk_text: str) -> bytes:
-                # MUHIM: Gemini TTS modellari contents ichidagi barcha so'zlarni to'g'ridan-to'g'ri o'qiydi!
-                # Shu sababli rejissyor ko'rsatmasi QO'SHILMAYDI — faqat ssenariy matnining o'zi yuboriladi!
-                clean_chunk = chunk_text.strip()
+                # Gemini 3.1 Flash TTS uchun o'zbek imlosi (oʻ/gʻ) + qo'shtirnoqli Toshkent diktor rejissyor ko'rsatmasi
+                # (nega_tv_studio da 100% aksentsiz sinalgan format!)
+                clean_chunk = _normalize_uzbek_orthography(chunk_text) if lang == "uz" else chunk_text.strip()
+                payload_text = f'{UZ_NARRATOR_STYLE}\n\n"{clean_chunk}"' if lang == "uz" else clean_chunk
                 last_tts_err = None
                 for tts_model in TTS_MODELS:
-                    try:
-                        resp = client.models.generate_content(
-                            model=tts_model,
-                            contents=clean_chunk,
-                            config=types.GenerateContentConfig(
-                                response_modalities=["AUDIO"],
-                                speech_config=types.SpeechConfig(
-                                    voice_config=types.VoiceConfig(
-                                        prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                                            voice_name=chosen_voice
+                    for attempt in range(2):
+                        try:
+                            resp = client.models.generate_content(
+                                model=tts_model,
+                                contents=payload_text,
+                                config=types.GenerateContentConfig(
+                                    response_modalities=["AUDIO"],
+                                    speech_config=types.SpeechConfig(
+                                        voice_config=types.VoiceConfig(
+                                            prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                                voice_name=chosen_voice
+                                            )
                                         )
-                                    )
+                                    ),
                                 ),
-                            ),
-                        )
-                        cands = getattr(resp, "candidates", None) or []
-                        parts = getattr(cands[0].content, "parts", None) or [] if cands and cands[0].content else []
-                        data = b""
-                        for part in parts:
-                            inline = getattr(part, "inline_data", None)
-                            if inline and getattr(inline, "data", None):
-                                data = inline.data
-                                break
-                        if data:
-                            logger.info(f"🔊 Studio TTS model ishlatildi: {tts_model}")
-                            return data
-                    except Exception as tts_err:
-                        last_tts_err = tts_err
-                        logger.warning(f"⚠️ TTS model {tts_model} xatolik berdi: {tts_err}, zaxira TTS ga o'tilmoqda...")
+                            )
+                            cands = getattr(resp, "candidates", None) or []
+                            parts = getattr(cands[0].content, "parts", None) or [] if cands and cands[0].content else []
+                            data = b""
+                            for part in parts:
+                                inline = getattr(part, "inline_data", None)
+                                if inline and getattr(inline, "data", None):
+                                    data = inline.data
+                                    break
+                            if data:
+                                logger.info(f"🔊 Sof O'zbek Studio TTS ishlatildi: {tts_model} ({chosen_voice})")
+                                return data
+                        except Exception as tts_err:
+                            last_tts_err = tts_err
+                            err_s = str(tts_err)
+                            if ("429" in err_s or "503" in err_s) and attempt == 0:
+                                logger.warning(f"⏳ TTS {tts_model} vaqtincha band, 12s kutib qayta urinilmoqda...")
+                                _time.sleep(12)
+                                continue
+                            logger.warning(f"⚠️ TTS model {tts_model} xatolik berdi: {tts_err}, zaxira TTS ga o'tilmoqda...")
+                            break
                 if last_tts_err:
                     raise last_tts_err
                 return b""
 
             sentences = [s.strip() for s in script.replace("!", "!|").replace("?", "?|").replace(".", ".|").split("|") if s.strip()]
-            if len(script.split()) > 60 and len(sentences) >= 4:
+            if len(script.split()) > 85 and len(sentences) >= 4:
                 mid = len(sentences) // 2
                 part1 = " ".join(sentences[:mid])
                 part2 = " ".join(sentences[mid:])
@@ -309,20 +351,25 @@ def generate_news_voiceover(
                 pcm_data = _synthesize_chunk(script)
 
             if pcm_data and _save_pcm_to_wav(pcm_data, wav_path, sample_rate=24000):
-                _apply_atempo_125x(wav_path)
-                logger.info(f"🎙 Gemini Studio TTS ({chosen_voice}, {lang}, 1.25x) ovozi tayyor: {wav_path}")
+                _apply_natural_pacing(wav_path, tempo=1.15)
+                logger.info(f"🎙 Gemini 3.1 Studio TTS ({chosen_voice}, {lang}, 1.15x) ovozi tayyor: {wav_path}")
                 return wav_path
         except Exception as e:
-            logger.warning(f"Gemini Studio TTS xatolik: {e}")
+            logger.error(f"❌ Gemini Studio TTS muvaffaqiyatsiz: {e}")
 
-    # 3-BOSQICH: Zaxira Edge-TTS (1.25x tezlikda)
+    # O'ZBEK TILI UCHUN QAT'IY SIFAT QOIDASI: robotik/aksentli Edge-TTS (SardorNeural) bilan xunuk video CHIQARILMASIN!
+    if lang == "uz":
+        logger.error("🛑 Sifat himoyasi: Gemini 3.1/3.8 O'zbek TTS ishlamagani uchun robotik Edge-TTS rad etildi!")
+        return None
+
+    # 3-BOSQICH: Faqat boshqa tillar uchun zaxira Edge-TTS
     try:
         import edge_tts
 
-        voice_name = "uz-UZ-SardorNeural" if lang == "uz" else ("ru-RU-DmitryNeural" if lang == "ru" else "en-US-AndrewMultilingualNeural")
+        voice_name = "ru-RU-DmitryNeural" if lang == "ru" else "en-US-AndrewMultilingualNeural"
 
         async def _run_fallback():
-            comm = edge_tts.Communicate(script, voice_name, rate="+25%")
+            comm = edge_tts.Communicate(script, voice_name, rate="+18%")
             await comm.save(mp3_path)
 
         asyncio.run(_run_fallback())
