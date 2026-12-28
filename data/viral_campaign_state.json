@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 88,
+  "last_posted_id": 89,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 89,
+  "next_dynamic_id": 90,
   "past_titles": [
-    "AI Global Shifrni Buzib Tashladi!",
     "Pullik 200 dollarlik AIni tor-mor qilgan bepul vosita!",
     "O'zbekistonda 24 oyda yo'qoladigan uch kasb!",
     "Ochiq AI vositasi pullik dasturlarni ortda qoldirdi!",
@@ -83,12 +82,13 @@
     "Uch soatlik uy vazifasini o'n besh soniyada bajaruvchi bepul sayt",
     "AI Ovoz Qalbaki Ovoz va Himoya",
     "Telefon suratidan studiya reklamasi!",
-    "IELTS imtihoniga tayyorgarlik ko'rish siri!"
+    "IELTS imtihoniga tayyorgarlik ko'rish siri!",
+    "Sun'iy intellekt o'rnini bosadigan uchta kasb"
   ],
-  "updated_at": "2026-12-28 09:26:21",
+  "updated_at": "2026-12-28 13:26:22",
   "today_date": "2026-12-28",
-  "today_count": 1,
-  "last_posted_ts": 1798432107,
+  "today_count": 2,
+  "last_posted_ts": 1798446664,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -185,7 +185,8 @@
     "86_uz",
     "87_en",
     "87_uz",
-    "88_uz"
+    "88_uz",
+    "89_uz"
   ],
   "today_en_count": 0
 }
