@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 95,
+  "last_posted_id": 96,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 96,
+  "next_dynamic_id": 97,
   "past_titles": [
-    "AI va Inson To'qnashuvi: Kim Yutdi?",
     "Bir Kishi Qanday Qilib Kompaniya Boshqaradi?",
     "Ellik yillik jumboq to'rt soatda yechildi!",
     "Uch soatlik darsni o'n besh soniyada qiluvchi AI!",
@@ -83,12 +82,13 @@
     "Sun'iy intellekt xakerlardan tezroq xavfsizlik xatolarini topdi",
     "Nol kod bilan besh daqiqada ilova yaratish",
     "Pro Dizayner va Sun'iy Intellekt Tezlik Sinovi",
-    "Bitta xodim oʻrniga sun'iy intellekt agentlari"
+    "Bitta xodim oʻrniga sun'iy intellekt agentlari",
+    "Sun'iy intellekt tibbiy sirni to'rt soatda yechdi"
   ],
-  "updated_at": "2026-12-29 17:26:17",
-  "today_date": "2026-12-29",
-  "today_count": 4,
-  "last_posted_ts": 1798547404,
+  "updated_at": "2026-12-30 03:15:54",
+  "today_date": "2026-12-30",
+  "today_count": 1,
+  "last_posted_ts": 1798582737,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -192,7 +192,8 @@
     "92_uz",
     "93_uz",
     "94_uz",
-    "95_uz"
+    "95_uz",
+    "96_uz"
   ],
   "today_en_count": 0
 }
