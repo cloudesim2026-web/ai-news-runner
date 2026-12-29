@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 94,
+  "last_posted_id": 95,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 95,
+  "next_dynamic_id": 96,
   "past_titles": [
-    "Kodsiz Besh Daqiqada Ilova Yaratish!",
     "AI va Inson To'qnashuvi: Kim Yutdi?",
     "Bir Kishi Qanday Qilib Kompaniya Boshqaradi?",
     "Ellik yillik jumboq to'rt soatda yechildi!",
@@ -83,12 +82,13 @@
     "Telefoningizdagi yashirin sun'iy intellekt xususiyati",
     "Sun'iy intellekt xakerlardan tezroq xavfsizlik xatolarini topdi",
     "Nol kod bilan besh daqiqada ilova yaratish",
-    "Pro Dizayner va Sun'iy Intellekt Tezlik Sinovi"
+    "Pro Dizayner va Sun'iy Intellekt Tezlik Sinovi",
+    "Bitta xodim oʻrniga sun'iy intellekt agentlari"
   ],
-  "updated_at": "2026-12-29 13:26:19",
+  "updated_at": "2026-12-29 17:26:17",
   "today_date": "2026-12-29",
-  "today_count": 3,
-  "last_posted_ts": 1798532908,
+  "today_count": 4,
+  "last_posted_ts": 1798547404,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -191,7 +191,8 @@
     "91_uz",
     "92_uz",
     "93_uz",
-    "94_uz"
+    "94_uz",
+    "95_uz"
   ],
   "today_en_count": 0
 }
