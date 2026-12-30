@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 97,
+  "last_posted_id": 98,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 98,
+  "next_dynamic_id": 99,
   "past_titles": [
-    "Ellik yillik jumboq to'rt soatda yechildi!",
     "Uch soatlik darsni o'n besh soniyada qiluvchi AI!",
     "AI ovoz o'g'rilari: Ota-onangizni ogohlantiring!",
     "Bitta rasmni kinodek reklamaga aylantiring!",
@@ -83,12 +82,13 @@
     "Pro Dizayner va Sun'iy Intellekt Tezlik Sinovi",
     "Bitta xodim oʻrniga sun'iy intellekt agentlari",
     "Sun'iy intellekt tibbiy sirni to'rt soatda yechdi",
-    "Nega sunʼiy intellekt xotirangizni oʻgʻirlaydi"
+    "Nega sunʼiy intellekt xotirangizni oʻgʻirlaydi",
+    "Sun'iy intellektning uch bosqichli kelajagi"
   ],
-  "updated_at": "2026-12-30 09:26:13",
+  "updated_at": "2026-12-30 13:26:20",
   "today_date": "2026-12-30",
-  "today_count": 2,
-  "last_posted_ts": 1798604963,
+  "today_count": 3,
+  "last_posted_ts": 1798619405,
   "posted_lang_keys": [
     "22_en",
     "22_uz",
@@ -194,7 +194,8 @@
     "94_uz",
     "95_uz",
     "96_uz",
-    "97_uz"
+    "97_uz",
+    "98_uz"
   ],
   "today_en_count": 0
 }
