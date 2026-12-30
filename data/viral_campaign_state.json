@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 99,
+  "last_posted_id": 100,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 100,
+  "next_dynamic_id": 101,
   "past_titles": [
-    "AI ovoz o'g'rilari: Ota-onangizni ogohlantiring!",
     "Bitta rasmni kinodek reklamaga aylantiring!",
     "IELTS Speaking uchun bepul sun'iy intellekt repetitori!",
     "Sun'iy intellekt kimlarni ishsiz qoldiradi?",
@@ -83,13 +82,15 @@
     "Sun'iy intellekt tibbiy sirni to'rt soatda yechdi",
     "Nega sunʼiy intellekt xotirangizni oʻgʻirlaydi",
     "Sun'iy intellektning uch bosqichli kelajagi",
-    "Uy vazifasi va hisobotni o'n besh soniyada bajaruvchi platforma"
+    "Uy vazifasi va hisobotni o'n besh soniyada bajaruvchi platforma",
+    "Yaqinlaringizni AI firibgarlaridan himoya qiling"
   ],
-  "updated_at": "2026-12-30 16:58:15",
-  "today_date": "2026-12-30",
-  "today_count": 4,
-  "last_posted_ts": 1798632167,
+  "updated_at": "2026-12-31 00:40:37",
+  "today_date": "2026-12-31",
+  "today_count": 1,
+  "last_posted_ts": 1798659985,
   "posted_lang_keys": [
+    "100_uz",
     "22_en",
     "22_uz",
     "23_en",
