@@ -58,6 +58,7 @@ export type AiNews3DReelProps = {
   mascotPointFile: string;
   mascotWaveFile: string;
   presenterLoops?: string[];
+  presenterSyncedFile?: string;
 };
 
 const TOP_ZONE_HEIGHT = 1248; // Exact 65% of 1920px height
@@ -77,17 +78,23 @@ const DEFAULT_PRESENTER_LOOPS = [
 const PresenterStudioClip: React.FC<{
   src: string;
   segmentFrames: number;
-}> = ({ src, segmentFrames }) => {
+  isFullSynced?: boolean;
+}> = ({ src, segmentFrames, isFullSynced = false }) => {
   const frame = useCurrentFrame();
-  const fadeIn = interpolate(frame, [0, 5], [0.82, 1], {
-    ...CLAMP,
-    easing: THEME.ease.out,
-  });
-  // Clip is 4.01s (~120 frames at 30fps). If segment <= 148f, gently stretch playbackRate for zero jump-cut;
-  // otherwise loop cleanly every 116 frames.
+  const fadeIn = isFullSynced
+    ? 1
+    : interpolate(frame, [0, 5], [0.82, 1], {
+        ...CLAMP,
+        easing: THEME.ease.out,
+      });
+  // Full audio-synced presenter plays 1:1 at playbackRate=1.0 with zero drift!
   const naturalFrames = 116;
-  const shouldLoop = segmentFrames > 148;
-  const rate = shouldLoop ? 1.0 : Math.max(0.78, Math.min(1.0, naturalFrames / Math.max(naturalFrames, segmentFrames)));
+  const shouldLoop = !isFullSynced && segmentFrames > 148;
+  const rate = isFullSynced
+    ? 1.0
+    : shouldLoop
+    ? 1.0
+    : Math.max(0.78, Math.min(1.0, naturalFrames / Math.max(naturalFrames, segmentFrames)));
 
   const videoEl = (
     <OffthreadVideo
@@ -601,9 +608,9 @@ export const AiNews3DReel: React.FC<AiNews3DReelProps> = (props) => {
 
       {/* ═══════════════════════════════════════════════════════════════════════════
           BOTTOM 35% ZONE (1080 x 672): Branded 3D Uzbek Tech Presenter in Studio
-          Choreographed per scene: Explain -> Explain -> Point UP at Reveal -> Explain -> Closing Nod!
+          When presenterSyncedFile is provided, starts at frame 0 (exact 0.0ms sync with master Audio!).
          ═══════════════════════════════════════════════════════════════════════════ */}
-      {frame >= coverHoldFrames && (
+      {props.presenterSyncedFile ? (
         <div
           style={{
             position: "absolute",
@@ -615,22 +622,42 @@ export const AiNews3DReel: React.FC<AiNews3DReelProps> = (props) => {
             backgroundColor: "#140F0D",
           }}
         >
-          <Sequence from={s1Start} durationInFrames={Math.max(10, s1End - s1Start)} name="Host_Scene1_Explain">
-            <PresenterStudioClip src={loopExplain} segmentFrames={Math.max(10, s1End - s1Start)} />
-          </Sequence>
-          <Sequence from={s1End} durationInFrames={Math.max(10, s2End - s1End)} name="Host_Scene2_Explain">
-            <PresenterStudioClip src={loopExplain} segmentFrames={Math.max(10, s2End - s1End)} />
-          </Sequence>
-          <Sequence from={s2End} durationInFrames={Math.max(10, s3End - s2End)} name="Host_Scene3_PointUp">
-            <PresenterStudioClip src={loopPointUp} segmentFrames={Math.max(10, s3End - s2End)} />
-          </Sequence>
-          <Sequence from={s3End} durationInFrames={Math.max(10, s4CardsEnd - s3End)} name="Host_Scene4_Explain">
-            <PresenterStudioClip src={loopExplain} segmentFrames={Math.max(10, s4CardsEnd - s3End)} />
-          </Sequence>
-          <Sequence from={s4CardsEnd} durationInFrames={Math.max(10, D - s4CardsEnd)} name="Host_Scene5_Closing">
-            <PresenterStudioClip src={loopClosing} segmentFrames={Math.max(10, D - s4CardsEnd)} />
-          </Sequence>
+          <PresenterStudioClip
+            src={props.presenterSyncedFile}
+            segmentFrames={D}
+            isFullSynced={true}
+          />
         </div>
+      ) : (
+        frame >= coverHoldFrames && (
+          <div
+            style={{
+              position: "absolute",
+              top: TOP_ZONE_HEIGHT,
+              left: 0,
+              width: 1080,
+              height: BOTTOM_ZONE_HEIGHT,
+              overflow: "hidden",
+              backgroundColor: "#140F0D",
+            }}
+          >
+            <Sequence from={s1Start} durationInFrames={Math.max(10, s1End - s1Start)} name="Host_Scene1_Explain">
+              <PresenterStudioClip src={loopExplain} segmentFrames={Math.max(10, s1End - s1Start)} />
+            </Sequence>
+            <Sequence from={s1End} durationInFrames={Math.max(10, s2End - s1End)} name="Host_Scene2_Explain">
+              <PresenterStudioClip src={loopExplain} segmentFrames={Math.max(10, s2End - s1End)} />
+            </Sequence>
+            <Sequence from={s2End} durationInFrames={Math.max(10, s3End - s2End)} name="Host_Scene3_PointUp">
+              <PresenterStudioClip src={loopPointUp} segmentFrames={Math.max(10, s3End - s2End)} />
+            </Sequence>
+            <Sequence from={s3End} durationInFrames={Math.max(10, s4CardsEnd - s3End)} name="Host_Scene4_Explain">
+              <PresenterStudioClip src={loopExplain} segmentFrames={Math.max(10, s4CardsEnd - s3End)} />
+            </Sequence>
+            <Sequence from={s4CardsEnd} durationInFrames={Math.max(10, D - s4CardsEnd)} name="Host_Scene5_Closing">
+              <PresenterStudioClip src={loopClosing} segmentFrames={Math.max(10, D - s4CardsEnd)} />
+            </Sequence>
+          </div>
+        )
       )}
 
       {/* ═══════════════════════════════════════════════════════════════════════════

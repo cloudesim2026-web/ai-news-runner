@@ -235,6 +235,24 @@ def render_remotion_3d_reel(
         duration_frames = int(round(total_dur * fps))
         subtitles = _build_subtitle_phrases(spoken_script, audio_path, duration_sec, fps=fps)
 
+        # Ovozga 100% mos Wav2Lip-GAN lab-sinxronizatsiyali boshlovchi videosini yaratish
+        presenter_synced_rel = ""
+        try:
+            from lipsync_engine import generate_synced_presenter_video
+
+            synced_dst = job_dir / "presenter_synced.mp4"
+            synced_ok = generate_synced_presenter_video(
+                audio_path=audio_path,
+                total_duration_sec=total_dur,
+                out_mp4=str(synced_dst),
+                fps=18,
+                batch_size=24,
+            )
+            if synced_ok and synced_dst.exists():
+                presenter_synced_rel = f"{job_rel}/presenter_synced.mp4"
+        except Exception as ls_err:
+            logger.warning(f"⚠️ Lip-sync ogohlantirish (standart sikllar ishlaydi): {ls_err}")
+
         clean_cards = []
         for c in (cards or [])[:3]:
             clean_cards.append(
@@ -278,6 +296,7 @@ def render_remotion_3d_reel(
             "afterImageFile": after_rel or before_rel,
             "mascotPointFile": mascot_point_rel,
             "mascotWaveFile": mascot_wave_rel,
+            "presenterSyncedFile": presenter_synced_rel,
         }
 
         with open(props_path, "w", encoding="utf-8") as pf:
