@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 101,
+  "last_posted_id": 102,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 102,
+  "next_dynamic_id": 103,
   "past_titles": [
-    "IELTS Speaking uchun bepul sun'iy intellekt repetitori!",
     "Sun'iy intellekt kimlarni ishsiz qoldiradi?",
     "Pullik dasturlarni yo'q qilgan bepul sun'iy intellekt!",
     "Telefoningizdagi to'qson to'qqiz foiz odam bilmaydigan bepul AI!",
@@ -83,15 +82,17 @@
     "Sun'iy intellektning uch bosqichli kelajagi",
     "Uy vazifasi va hisobotni o'n besh soniyada bajaruvchi platforma",
     "Yaqinlaringizni AI firibgarlaridan himoya qiling",
-    "Telefon suratidan studiya reklamasi"
+    "Telefon suratidan studiya reklamasi",
+    "Ingliz tilidan yetti bal olishning bepul sun'iy intellekt siri"
   ],
-  "updated_at": "2026-12-31 09:26:23",
+  "updated_at": "2026-12-31 11:10:48",
   "today_date": "2026-12-31",
-  "today_count": 2,
-  "last_posted_ts": 1798691395,
+  "today_count": 3,
+  "last_posted_ts": 1798697676,
   "posted_lang_keys": [
     "100_uz",
     "101_uz",
+    "102_uz",
     "22_en",
     "22_uz",
     "23_en",
