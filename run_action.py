@@ -282,7 +282,15 @@ def run_single_action():
 
     logger.info(f"📊 Bugungi post: #{st.get('today_count', 0) + 1}/{DAILY_LIMIT} (qat'iy 1 ta post)")
 
-    if not _process_one_news(news_items[0]):
+    posted = False
+    for idx, candidate in enumerate(news_items[:5], start=1):
+        if _process_one_news(candidate):
+            posted = True
+            break
+        logger.warning(f"⚠️ #{idx}-nomzod o'tmadi, keyingi yuqori sifatli yangilikka o'tilmoqda...")
+
+    if not posted:
+        logger.error("❌ Eng yuqori 5 ta yangilik nomzodi ham qayta ishlanmadi!")
         sys.exit(1)
 
     st["today_date"] = today_uzt
