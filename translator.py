@@ -146,10 +146,91 @@ def _call_gemini_with_fallback(prompt: str) -> str:
     raise last_err or RuntimeError("Barcha Gemini modellari vaqtincha band")
 
 
+_FIELD_LINE_RE = re.compile(
+    r"^(?:[\*#\-•`>\s]*)(RUBRIKA|SARLAVHA|XULOSA|SSENARIY|TEGLAR|BIZNES_FOYDA|SHAXSIY_TAVSIYA)"
+    r"(?:[\*`]*)\s*[:：]\s*(?:[\*`]*)\s*(.*)$",
+    flags=re.IGNORECASE,
+)
+
+
+def _strip_md_wrapper(val: str) -> str:
+    """Qiymat bosh/oxiridagi tasodifiy Markdown bold/code belgilarini tozalaydi."""
+    v = (val or "").strip()
+    v = re.sub(r"^[\*`\s]+|[\*`\s]+$", "", v).strip()
+    return v
+
+
+def _parse_translation_response(text: str) -> dict | None:
+    """Gemini javobidan barcha maydonlarni Markdown bezaklariga chidamli tarzda ajratib oladi."""
+    result = {
+        "category_header": "🤖 #AI_YANGILIKLARI",
+        "title_uz": "",
+        "summary_uz": "",
+        "reel_script_uz": "",
+        "hashtags": "#AI #SuniyIntellekt #Texnologiya",
+        "biznes_foyda": False,
+        "shaxsiy_tavsiya": "",
+    }
+
+    current_key = None
+    buffers: dict[str, list[str]] = {"summary_uz": [], "reel_script_uz": [], "shaxsiy_tavsiya": []}
+
+    for raw_line in (text or "").split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+        m = _FIELD_LINE_RE.match(line)
+        if m:
+            field = m.group(1).upper()
+            val = _strip_md_wrapper(m.group(2))
+            if field == "RUBRIKA":
+                current_key = None
+                if val:
+                    result["category_header"] = val
+            elif field == "SARLAVHA":
+                current_key = None
+                if val:
+                    result["title_uz"] = val
+            elif field == "XULOSA":
+                current_key = "summary_uz"
+                if val:
+                    buffers["summary_uz"].append(val)
+            elif field == "SSENARIY":
+                current_key = "reel_script_uz"
+                if val:
+                    buffers["reel_script_uz"].append(val)
+            elif field == "TEGLAR":
+                current_key = None
+                if val:
+                    result["hashtags"] = val
+            elif field == "BIZNES_FOYDA":
+                current_key = None
+                result["biznes_foyda"] = val.upper().startswith("HA")
+            elif field == "SHAXSIY_TAVSIYA":
+                current_key = "shaxsiy_tavsiya"
+                if val:
+                    buffers["shaxsiy_tavsiya"].append(val)
+        elif current_key in buffers:
+            buffers[current_key].append(_strip_md_wrapper(line))
+
+    result["title_uz"] = clean_ai_tells_uz(result["title_uz"])
+    result["summary_uz"] = clean_ai_tells_uz(" ".join(buffers["summary_uz"]).strip())
+    result["reel_script_uz"] = clean_ai_tells_uz(" ".join(buffers["reel_script_uz"]).strip())
+    result["shaxsiy_tavsiya"] = " ".join(buffers["shaxsiy_tavsiya"]).strip()
+
+    if not result["title_uz"] or not result["summary_uz"]:
+        return None
+
+    if not is_valid_script_text(result["reel_script_uz"]):
+        result["reel_script_uz"] = build_safe_uz_script(result["title_uz"], result["summary_uz"])
+
+    return result
+
+
 def translate_news(title: str, summary_en: str, source: str) -> dict | None:
     """
     Yangilikni o'zbek tiliga tarjima qiladi VA aynan shu mavzuga mos Reels ssenariysini
-    bitta so'rovda yaratadi.
+    bitta so'rovda yaratadi. Agar 1-model bo'sh/noto'g'ri format qaytarsa, avtomatik zaxira modellarga o'tadi.
     """
     prompt = f"""Sen tajribali texnologiya jurnalisti va kontent-direktorsan.
 Quyidagi ingliz tilidagi AI yangiligini o'zbek tiliga jonli, aniq faktlarga tayangan va tabiiy tilda yozib ber.
@@ -188,7 +269,7 @@ QOIDALAR:
    - C) Ishlarni bepul, 24/7 davomiy va avtonom qilib beradigan ochiq/bepul AI vositalar yoki API'lar.
    Agar ushbu yangilikdagi model yoki vosita shu bizneslardan biriga HAQIQATAN AMALIY VA BEPUL (yoki xarajatsiz) foyda bersa, BIZNES_FOYDA: HA deb yoz va SHAXSIY_TAVSIYA qatorida aniq qaysi biznesga qanday ulashni 1-2 gapda yoz. Aks holda BIZNES_FOYDA: YOQ deb yoz.
 
-5. Format FAQAT quyidagicha bo'lsin:
+5. Format FAQAT quyidagicha bo'lsin (Markdown ** yulduzchalarsiz!):
 
 RUBRIKA: [Tanlangan rubrika]
 SARLAVHA: [Hook bilan boshlanuvchi aniq sarlavha]
@@ -205,70 +286,34 @@ Matn: {summary_en}
 """
 
     try:
-        text = _call_gemini_with_fallback(prompt)
+        client = _get_client()
+        for attempt in range(2):
+            for model_name in MODELS:
+                try:
+                    response = client.models.generate_content(model=model_name, contents=prompt)
+                    raw_txt = (response.text or "").strip() if response and response.text else ""
+                    if not is_valid_script_text(raw_txt):
+                        logger.warning(f"⚠️ Model {model_name} bo'sh/yaroqsiz javob qaytardi, zaxiraga o'tilmoqda...")
+                        continue
+                    parsed = _parse_translation_response(raw_txt)
+                    if parsed:
+                        logger.info(
+                            f"✅ Tarjima va ssenariy tayyor ({model_name}): "
+                            f"[{parsed['category_header']}] {parsed['title_uz'][:50]}..."
+                        )
+                        return parsed
+                    logger.warning(
+                        f"⚠️ Model {model_name} tarjima maydonlari bo'sh/noto'g'ri formatda "
+                        f"({raw_txt[:110]!r}), zaxira modelga o'tilmoqda..."
+                    )
+                except Exception as e:
+                    logger.warning(f"⚠️ Model {model_name} xatolik berdi: {e}, zaxira modelga o'tilmoqda...")
+                    time.sleep(1.5)
+            if attempt == 0:
+                time.sleep(3)
 
-        result = {
-            "category_header": "🤖 #AI_YANGILIKLARI",
-            "title_uz": "",
-            "summary_uz": "",
-            "reel_script_uz": "",
-            "hashtags": "#AI #SuniyIntellekt #Texnologiya",
-            "biznes_foyda": False,
-            "shaxsiy_tavsiya": "",
-        }
-
-        current_key = None
-        buffers: dict[str, list[str]] = {"summary_uz": [], "reel_script_uz": [], "shaxsiy_tavsiya": []}
-
-        for raw_line in text.split("\n"):
-            line = raw_line.strip()
-            if not line:
-                continue
-            if line.startswith("RUBRIKA:"):
-                current_key = None
-                result["category_header"] = line.replace("RUBRIKA:", "").strip()
-            elif line.startswith("SARLAVHA:"):
-                current_key = None
-                result["title_uz"] = line.replace("SARLAVHA:", "").strip()
-            elif line.startswith("XULOSA:"):
-                current_key = "summary_uz"
-                first = line.replace("XULOSA:", "").strip()
-                if first:
-                    buffers["summary_uz"].append(first)
-            elif line.startswith("SSENARIY:"):
-                current_key = "reel_script_uz"
-                first = line.replace("SSENARIY:", "").strip()
-                if first:
-                    buffers["reel_script_uz"].append(first)
-            elif line.startswith("TEGLAR:"):
-                current_key = None
-                result["hashtags"] = line.replace("TEGLAR:", "").strip()
-            elif line.startswith("BIZNES_FOYDA:"):
-                current_key = None
-                val = line.replace("BIZNES_FOYDA:", "").strip().upper()
-                result["biznes_foyda"] = val.startswith("HA")
-            elif line.startswith("SHAXSIY_TAVSIYA:"):
-                current_key = "shaxsiy_tavsiya"
-                first = line.replace("SHAXSIY_TAVSIYA:", "").strip()
-                if first:
-                    buffers["shaxsiy_tavsiya"].append(first)
-            elif current_key in buffers:
-                buffers[current_key].append(line)
-
-        result["title_uz"] = clean_ai_tells_uz(result["title_uz"])
-        result["summary_uz"] = clean_ai_tells_uz(" ".join(buffers["summary_uz"]).strip())
-        result["reel_script_uz"] = clean_ai_tells_uz(" ".join(buffers["reel_script_uz"]).strip())
-        result["shaxsiy_tavsiya"] = " ".join(buffers["shaxsiy_tavsiya"]).strip()
-
-        if not result["title_uz"] or not result["summary_uz"]:
-            logger.error("❌ Tarjima maydonlari bo'sh qaytdi!")
-            return None
-
-        if not is_valid_script_text(result["reel_script_uz"]):
-            result["reel_script_uz"] = build_safe_uz_script(result["title_uz"], result["summary_uz"])
-
-        logger.info(f"✅ Tarjima va ssenariy tayyor: [{result['category_header']}] {result['title_uz'][:50]}...")
-        return result
+        logger.error("❌ Barcha Gemini modellari tarjima maydonlarini to'ldira olmadi!")
+        return None
 
     except Exception as e:
         logger.error(f"❌ Tarjima xatoligi: {e}")
