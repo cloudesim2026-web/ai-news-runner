@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 100,
+  "last_posted_id": 101,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 101,
+  "next_dynamic_id": 102,
   "past_titles": [
-    "Bitta rasmni kinodek reklamaga aylantiring!",
     "IELTS Speaking uchun bepul sun'iy intellekt repetitori!",
     "Sun'iy intellekt kimlarni ishsiz qoldiradi?",
     "Pullik dasturlarni yo'q qilgan bepul sun'iy intellekt!",
@@ -83,14 +82,16 @@
     "Nega sunʼiy intellekt xotirangizni oʻgʻirlaydi",
     "Sun'iy intellektning uch bosqichli kelajagi",
     "Uy vazifasi va hisobotni o'n besh soniyada bajaruvchi platforma",
-    "Yaqinlaringizni AI firibgarlaridan himoya qiling"
+    "Yaqinlaringizni AI firibgarlaridan himoya qiling",
+    "Telefon suratidan studiya reklamasi"
   ],
-  "updated_at": "2026-12-31 00:40:37",
+  "updated_at": "2026-12-31 09:26:23",
   "today_date": "2026-12-31",
-  "today_count": 1,
-  "last_posted_ts": 1798659985,
+  "today_count": 2,
+  "last_posted_ts": 1798691395,
   "posted_lang_keys": [
     "100_uz",
+    "101_uz",
     "22_en",
     "22_uz",
     "23_en",
