@@ -1,6 +1,7 @@
 import React from "react";
 import { Composition } from "remotion";
 import { AiNews3DReel, AiNews3DReelProps } from "./AiNews3DReel";
+import { FlowCinema3DReel, FlowCinema3DReelProps } from "./FlowCinema3DReel";
 
 const defaultProps: AiNews3DReelProps = {
   durationInFrames: 600,
@@ -31,21 +32,49 @@ const defaultProps: AiNews3DReelProps = {
   mascotWaveFile: "",
 };
 
+const defaultFlowProps: FlowCinema3DReelProps = {
+  durationInFrames: 480,
+  title: "2030-yilda uyimizdagi AI robotlar nimalar qiladi?",
+  badge: "AI ROBOTLAR",
+  ctaLine: "OBUNA BO'LING • @aihabaruz",
+  audioFile: "",
+  coverFile: "",
+  clipFiles: [],
+  clipDurationFrames: 120,
+  subtitles: [],
+};
+
 export const RemotionRoot: React.FC = () => {
   return (
-    <Composition
-      id="AiNews3DReel"
-      component={AiNews3DReel}
-      durationInFrames={600}
-      fps={30}
-      width={1080}
-      height={1920}
-      defaultProps={defaultProps}
-      calculateMetadata={({ props }) => {
-        const raw = Number((props as AiNews3DReelProps).durationInFrames || 600);
-        const dur = Math.max(150, Math.min(2400, Math.round(raw)));
-        return { durationInFrames: dur, fps: 30, width: 1080, height: 1920 };
-      }}
-    />
+    <>
+      <Composition
+        id="AiNews3DReel"
+        component={AiNews3DReel}
+        durationInFrames={600}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={defaultProps}
+        calculateMetadata={({ props }) => {
+          const raw = Number((props as AiNews3DReelProps).durationInFrames || 600);
+          const dur = Math.max(150, Math.min(2400, Math.round(raw)));
+          return { durationInFrames: dur, fps: 30, width: 1080, height: 1920 };
+        }}
+      />
+      <Composition
+        id="FlowCinema3DReel"
+        component={FlowCinema3DReel}
+        durationInFrames={480}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={defaultFlowProps}
+        calculateMetadata={({ props }) => {
+          const raw = Number((props as FlowCinema3DReelProps).durationInFrames || 480);
+          const dur = Math.max(120, Math.min(1800, Math.round(raw)));
+          return { durationInFrames: dur, fps: 30, width: 1080, height: 1920 };
+        }}
+      />
+    </>
   );
 };

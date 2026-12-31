@@ -438,57 +438,77 @@ export const Diegetic3DBillboard: React.FC<{
   );
 };
 
-export const OutlinedPunchSubtitle: React.FC<{
+export const SceneTopHook: React.FC<{
   text: string;
-  startFrame: number;
-}> = ({ text, startFrame }) => {
+  accentWord?: string;
+  accentColor?: string;
+  startFrame?: number;
+  endFrame?: number;
+  top?: number;
+}> = ({
+  text,
+  accentWord,
+  accentColor = THEME.colors.primary,
+  startFrame = 4,
+  endFrame = 108,
+  top = 282,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const pop = spring({
+  if (!text || frame < startFrame || frame > endFrame) {
+    return null;
+  }
+
+  const enterP = spring({
     frame: Math.max(0, frame - startFrame),
     fps,
     config: THEME.spring.snappy,
   });
-  const op = frame < startFrame ? 0 : pop;
-  const dy = interpolate(pop, [0, 1], [18, 0], CLAMP);
-  const sc = interpolate(pop, [0, 1], [0.88, 1], CLAMP);
+  const exitFrames = 8;
+  const exitP = interpolate(frame, [Math.max(startFrame, endFrame - exitFrames), endFrame], [0, 1], {
+    ...CLAMP,
+    easing: THEME.ease.in,
+  });
 
-  // Highlight numbers or AI tool names in Signal Gold
+  const op = Math.min(enterP, 1 - exitP);
+  const dy = interpolate(enterP, [0, 1], [-22, 0], CLAMP) - interpolate(exitP, [0, 1], [0, 14], CLAMP);
+  const sc = interpolate(enterP, [0, 1], [0.9, 1.0], CLAMP) * interpolate(exitP, [0, 1], [1.0, 0.94], CLAMP);
+  const breathe = Math.sin((frame / 46) * Math.PI * 2) * 2.5;
   const words = text.split(/\s+/).filter(Boolean);
 
   return (
     <div
       style={{
         position: "absolute",
-        bottom: SAFE_9_16.subtitleBottom,
+        top,
         left: SAFE_9_16.horizontal,
         right: SAFE_9_16.horizontal,
         textAlign: "center",
         opacity: op,
-        transform: `translateY(${dy.toFixed(1)}px) scale(${sc.toFixed(3)})`,
+        transform: `translateY(${(dy + breathe).toFixed(1)}px) scale(${sc.toFixed(3)})`,
         pointerEvents: "none",
       }}
     >
       <span
         style={{
           fontFamily: THEME.fonts.display,
-          fontSize: 54,
+          fontSize: 56,
           fontWeight: 900,
-          lineHeight: 1.18,
-          letterSpacing: -0.4,
+          lineHeight: 1.12,
+          letterSpacing: -0.6,
           textTransform: "uppercase",
           WebkitTextStroke: `4.5px ${THEME.colors.stroke}`,
           paintOrder: "stroke fill",
-          textShadow: "0 5px 0 #050811, 0 10px 26px rgba(0,0,0,0.82)",
+          textShadow: "0 6px 0 #050811, 0 12px 28px rgba(0,0,0,0.8)",
         }}
       >
         {words.map((w, idx) => {
-          const isAccent =
-            idx === words.length - 1 ||
-            /\d|AI|BEPUL|SONIYA|DOLLAR|GAMMA|NOTEBOOK|PERPLEXITY|KLING|QWEN|DEEPSEEK|CURSOR/i.test(w);
+          const isHl = accentWord
+            ? w.toLowerCase().includes(accentWord.toLowerCase())
+            : idx === words.length - 1;
           return (
             <React.Fragment key={idx}>
-              <span style={{ color: isAccent ? THEME.colors.gold : "#FFFFFF" }}>{w}</span>
+              <span style={{ color: isHl ? accentColor : "#FFFFFF" }}>{w}</span>
               {idx < words.length - 1 ? " " : ""}
             </React.Fragment>
           );
@@ -498,10 +518,112 @@ export const OutlinedPunchSubtitle: React.FC<{
   );
 };
 
+export const OutlinedPunchSubtitle: React.FC<{
+  text: string;
+  startFrame: number;
+  endFrame?: number;
+  accentColor?: string;
+  fontSize?: number;
+  bottom?: number;
+}> = ({
+  text,
+  startFrame,
+  endFrame,
+  accentColor = THEME.colors.gold,
+  fontSize = 56,
+  bottom = SAFE_9_16.subtitleBottom,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const pop = spring({
+    frame: Math.max(0, frame - startFrame),
+    fps,
+    config: THEME.spring.snappy,
+  });
+  const op = frame < startFrame ? 0 : pop;
+  const dy = interpolate(pop, [0, 1], [16, 0], CLAMP);
+  const sc = interpolate(pop, [0, 1], [0.9, 1], CLAMP);
+
+  const words = text.split(/\s+/).filter(Boolean);
+  const useKaraoke = typeof endFrame === "number" && endFrame > startFrame + 4 && words.length > 0;
+  let activeWordIdx = -1;
+  if (useKaraoke && endFrame) {
+    const span = Math.max(1, endFrame - startFrame);
+    const prog = interpolate(frame, [startFrame, endFrame], [0, 0.999], {
+      ...CLAMP,
+      easing: THEME.ease.out,
+    });
+    // Weighted by character length so longer Uzbek words stay highlighted naturally
+    const weights = words.map((w) => Math.max(2, w.length));
+    const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+    let acc = 0;
+    activeWordIdx = words.length - 1;
+    const target = ((frame - startFrame) / span) * totalW;
+    for (let i = 0; i < weights.length; i++) {
+      acc += weights[i];
+      if (target <= acc || prog >= 0.999) {
+        activeWordIdx = i;
+        break;
+      }
+    }
+  }
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        bottom,
+        left: SAFE_9_16.horizontal,
+        right: SAFE_9_16.horizontal,
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: "center",
+        alignItems: "baseline",
+        columnGap: 18,
+        rowGap: 6,
+        opacity: op,
+        transform: `translateY(${dy.toFixed(1)}px) scale(${sc.toFixed(3)})`,
+        pointerEvents: "none",
+      }}
+    >
+      {words.map((w, idx) => {
+        const isAccent = useKaraoke
+          ? idx === activeWordIdx
+          : idx === words.length - 1 ||
+            /\d|AI|BEPUL|SONIYA|DOLLAR|GAMMA|NOTEBOOK|PERPLEXITY|KLING|QWEN|DEEPSEEK|CURSOR/i.test(w);
+        return (
+          <span
+            key={idx}
+            style={{
+              fontFamily: THEME.fonts.display,
+              fontSize,
+              fontWeight: 900,
+              lineHeight: 1.14,
+              letterSpacing: -0.4,
+              textTransform: "uppercase",
+              color: isAccent ? accentColor : "#FFFFFF",
+              WebkitTextStroke: `5px ${THEME.colors.stroke}`,
+              paintOrder: "stroke fill",
+              textShadow: "0 6px 0 #050811, 0 12px 28px rgba(0,0,0,0.88)",
+              display: "inline-block",
+              transform: isAccent && useKaraoke ? "scale(1.07)" : "scale(1)",
+            }}
+          >
+            {w}
+          </span>
+        );
+      })}
+    </div>
+  );
+};
+
 export const SafeProgressBar: React.FC = () => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
-  const pct = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 100], CLAMP);
+  const pct = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 100], {
+    ...CLAMP,
+    easing: THEME.ease.out,
+  });
 
   return (
     <div
