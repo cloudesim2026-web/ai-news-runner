@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 105,
+  "last_posted_id": 106,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 106,
+  "next_dynamic_id": 107,
   "past_titles": [
-    "AI Kiber-Xavfsizlikni Portlatdi!",
     "Besh daqiqada kodsiz ishchi ilova yarating!",
     "AI va Pro Dizayner To'qnashuvi: Kim Yutdi?",
     "Nol dollarga yigirma to'rt soat ishlaydigan tizim!",
@@ -83,12 +82,13 @@
     "Ingliz tilidan yetti bal olishning bepul sun'iy intellekt siri",
     "Sun'iy intellekt almashtiradigan uchta kasb",
     "Ikki yuz dollarlik pulli gigantni yenggan bepul sun'iy intellekt",
-    "Telefoningizdagi yashirin sun'iy intellekt imkoniyati"
+    "Telefoningizdagi yashirin sun'iy intellekt imkoniyati",
+    "Sun'iy intellekt xakerlardan tezroq xavfsizlik xatolarini topdi"
   ],
-  "updated_at": "2027-01-01 09:26:28",
+  "updated_at": "2027-01-01 13:26:23",
   "today_date": "2027-01-01",
-  "today_count": 2,
-  "last_posted_ts": 1798777872,
+  "today_count": 3,
+  "last_posted_ts": 1798792166,
   "posted_lang_keys": [
     "100_uz",
     "101_uz",
@@ -96,6 +96,7 @@
     "103_uz",
     "104_uz",
     "105_uz",
+    "106_uz",
     "22_en",
     "22_uz",
     "23_en",
