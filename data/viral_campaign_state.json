@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 107,
+  "last_posted_id": 108,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 108,
+  "next_dynamic_id": 109,
   "past_titles": [
-    "AI va Pro Dizayner To'qnashuvi: Kim Yutdi?",
     "Nol dollarga yigirma to'rt soat ishlaydigan tizim!",
     "Sun'iy intellekt tibbiyotdagi yuz yillik sirni yechdi!",
     "Uch soatlik topshiriqni 15 soniyada bajaruvchi AI!",
@@ -83,12 +82,13 @@
     "Ikki yuz dollarlik pulli gigantni yenggan bepul sun'iy intellekt",
     "Telefoningizdagi yashirin sun'iy intellekt imkoniyati",
     "Sun'iy intellekt xakerlardan tezroq xavfsizlik xatolarini topdi",
-    "Dasturchilar kerak emasmi"
+    "Dasturchilar kerak emasmi",
+    "Pro Dizayner va Bepul Sun'iy Intellekt Tezlik Sinovi"
   ],
-  "updated_at": "2027-01-01 17:26:24",
-  "today_date": "2027-01-01",
-  "today_count": 4,
-  "last_posted_ts": 1798806624,
+  "updated_at": "2027-01-02 03:19:26",
+  "today_date": "2027-01-02",
+  "today_count": 1,
+  "last_posted_ts": 1798842165,
   "posted_lang_keys": [
     "100_uz",
     "101_uz",
@@ -98,6 +98,7 @@
     "105_uz",
     "106_uz",
     "107_uz",
+    "108_uz",
     "22_en",
     "22_uz",
     "23_en",
