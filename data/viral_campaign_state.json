@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 110,
+  "last_posted_id": 111,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 111,
+  "next_dynamic_id": 112,
   "past_titles": [
-    "Uch soatlik topshiriqni 15 soniyada bajaruvchi AI!",
     "Ochiq model yopiq gigantlarni tor-mor etdi!",
     "Telefoningizdagi 99% odam bilmaydigan AI sir!",
     "Sun'iy intellekt xakerlarni dog'da qoldirdi!",
@@ -83,12 +82,13 @@
     "Dasturchilar kerak emasmi",
     "Pro Dizayner va Bepul Sun'iy Intellekt Tezlik Sinovi",
     "Bitta odam yigirma to'rt soat qanday ishlaydi?",
-    "Claude Opus besh nuqta olti modeli chiqarildi"
+    "Claude Opus besh nuqta olti modeli chiqarildi",
+    "Anthropic Claude ilovasidan maxfiy ma'lumot yig'uvchi modulni butunlay olib tashladi!"
   ],
-  "updated_at": "2027-01-02 11:17:17",
+  "updated_at": "2027-01-02 16:35:20",
   "today_date": "2027-01-02",
-  "today_count": 3,
-  "last_posted_ts": 1798870845,
+  "today_count": 4,
+  "last_posted_ts": 1798890008,
   "posted_lang_keys": [
     "100_uz",
     "101_uz",
@@ -101,6 +101,7 @@
     "108_uz",
     "109_uz",
     "110_uz",
+    "111_uz",
     "22_en",
     "22_uz",
     "23_en",
