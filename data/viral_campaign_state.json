@@ -1,5 +1,5 @@
 {
-  "last_posted_id": 108,
+  "last_posted_id": 109,
   "posted_ids": [
     1,
     2,
@@ -32,9 +32,8 @@
     29,
     30
   ],
-  "next_dynamic_id": 109,
+  "next_dynamic_id": 110,
   "past_titles": [
-    "Nol dollarga yigirma to'rt soat ishlaydigan tizim!",
     "Sun'iy intellekt tibbiyotdagi yuz yillik sirni yechdi!",
     "Uch soatlik topshiriqni 15 soniyada bajaruvchi AI!",
     "Ochiq model yopiq gigantlarni tor-mor etdi!",
@@ -83,12 +82,13 @@
     "Telefoningizdagi yashirin sun'iy intellekt imkoniyati",
     "Sun'iy intellekt xakerlardan tezroq xavfsizlik xatolarini topdi",
     "Dasturchilar kerak emasmi",
-    "Pro Dizayner va Bepul Sun'iy Intellekt Tezlik Sinovi"
+    "Pro Dizayner va Bepul Sun'iy Intellekt Tezlik Sinovi",
+    "Bitta odam yigirma to'rt soat qanday ishlaydi?"
   ],
-  "updated_at": "2027-01-02 03:19:26",
+  "updated_at": "2027-01-02 09:37:40",
   "today_date": "2027-01-02",
-  "today_count": 1,
-  "last_posted_ts": 1798842165,
+  "today_count": 2,
+  "last_posted_ts": 1798864949,
   "posted_lang_keys": [
     "100_uz",
     "101_uz",
@@ -99,6 +99,7 @@
     "106_uz",
     "107_uz",
     "108_uz",
+    "109_uz",
     "22_en",
     "22_uz",
     "23_en",
