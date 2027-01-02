@@ -235,7 +235,7 @@ def render_remotion_3d_reel(
         duration_frames = int(round(total_dur * fps))
         subtitles = _build_subtitle_phrases(spoken_script, audio_path, duration_sec, fps=fps)
 
-        # Ovozga 100% mos Wav2Lip-GAN lab-sinxronizatsiyali boshlovchi videosini yaratish
+        # Ovozga 0.0ms mos Wav2Lip lab-sinxronizatsiyali boshlovchi videosini yaratish (15fps = 30fps bilan aniq 2:1)
         presenter_synced_rel = ""
         try:
             from lipsync_engine import generate_synced_presenter_video
@@ -245,7 +245,7 @@ def render_remotion_3d_reel(
                 audio_path=audio_path,
                 total_duration_sec=total_dur,
                 out_mp4=str(synced_dst),
-                fps=18,
+                fps=15,
                 batch_size=24,
             )
             if synced_ok and synced_dst.exists():
@@ -321,7 +321,7 @@ def render_remotion_3d_reel(
         cmd += [
             f"--props={props_path}",
             "--codec=h264",
-            "--crf=18",
+            "--crf=17",
             "--pixel-format=yuv420p",
             "--concurrency=2",
             "--log=error",

@@ -151,16 +151,19 @@ def _process_one_news(item: dict) -> bool:
             logger.info("🎬 TOP yangilik: 3D Reels, alohida muqova va Story yaratilmoqda...")
             ts_tag = int(time.time())
             cover_path = os.path.join(IMAGES_DIR, f"news_cover_{ts_tag}.jpg")
-            # So'z o'rtasidan kesilmasligi uchun chiroyli qisqa muqova sarlavhasi
-            words = title_uz.split()
-            short_head = ""
-            for w in words:
-                if len(short_head) + len(w) + 1 <= 34:
-                    short_head = f"{short_head} {w}".strip()
-                else:
-                    break
+            # Muqova uchun tugallangan qisqa sarlavha (gap o'rtasidan uzilib qolmasligi uchun!)
+            cover_head = (translation.get("cover_text_uz") or "").strip().upper()
+            if not cover_head or len(cover_head) > 34:
+                words = title_uz.split()
+                short_head = ""
+                for w in words:
+                    if len(short_head) + len(w) + 1 <= 30:
+                        short_head = f"{short_head} {w}".strip()
+                    else:
+                        break
+                cover_head = (short_head or title_uz[:30]).upper()
             cover_out = create_2d_explainer_cover(
-                cover_text=(short_head or title_uz[:34]).upper(),
+                cover_text=cover_head,
                 cover_sub=f"Manba: {item['source']}",
                 lang="uz",
                 episode_no=(ts_tag % 4) + 1,

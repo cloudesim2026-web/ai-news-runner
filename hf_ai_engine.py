@@ -53,10 +53,10 @@ def _get_ffmpeg_exe() -> str:
         return "ffmpeg"
 
 
-def _apply_natural_pacing(file_path: str, tempo: float = 1.15) -> str:
+def _apply_natural_pacing(file_path: str, tempo: float = 1.20) -> str:
     """
-    Audio tezligini tabiiy ohangni (pitch) saqlagan holda 1.15x (jonli diktor tempi) ga
-    moslaydi va 0.18 soniyadan uzun o'lik pauzalarni silliq qisqartiradi.
+    Audio tezligini tabiiy ohangni (pitch) saqlagan holda 1.20x (tezkor jonli diktor tempi) ga
+    moslaydi va 0.14 soniyadan uzun o'lik pauzalarni silliq qisqartiradi.
     """
     if not file_path or not os.path.exists(file_path):
         return file_path
@@ -66,7 +66,7 @@ def _apply_natural_pacing(file_path: str, tempo: float = 1.15) -> str:
         ffmpeg_exe = _get_ffmpeg_exe()
         af = (
             f"atempo={tempo:.2f},"
-            "silenceremove=stop_periods=-1:stop_duration=0.18:stop_threshold=-38dB"
+            "silenceremove=stop_periods=-1:stop_duration=0.14:stop_threshold=-38dB"
         )
         cmd = [
             ffmpeg_exe,
@@ -351,8 +351,8 @@ def generate_news_voiceover(
                 pcm_data = _synthesize_chunk(script)
 
             if pcm_data and _save_pcm_to_wav(pcm_data, wav_path, sample_rate=24000):
-                _apply_natural_pacing(wav_path, tempo=1.15)
-                logger.info(f"🎙 Gemini 3.1 Studio TTS ({chosen_voice}, {lang}, 1.15x) ovozi tayyor: {wav_path}")
+                _apply_natural_pacing(wav_path, tempo=1.20)
+                logger.info(f"🎙 Gemini 3.1 Studio TTS ({chosen_voice}, {lang}, 1.20x) ovozi tayyor: {wav_path}")
                 return wav_path
         except Exception as e:
             logger.error(f"❌ Gemini Studio TTS muvaffaqiyatsiz: {e}")

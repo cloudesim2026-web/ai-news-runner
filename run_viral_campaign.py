@@ -145,9 +145,12 @@ def run_next_viral_episode(force_episode_id: int | None = None) -> bool:
         # UZ va EN muqovalar rang palitrasi ham bir-biridan farq qilishi uchun lang_idx qo'shamiz
         cover_path = os.path.join(IMAGES_DIR, f"cover2d_ep{ep_id}_{lang_code}_{int(time.time())}.jpg")
         badge_str = (
-            (f"EPISODE #{ep_id}" if lang_code == "en" else f"{ep_id}-SON")
-            if ep_id > 30
-            else (f"PART {ep_id}/30" if lang_code == "en" else f"{ep_id}-QISM / 30")
+            str(lang_data.get("badge_label") or "").strip().upper()
+            or (
+                (f"EPISODE #{ep_id}" if lang_code == "en" else f"{ep_id}-SON")
+                if ep_id > 30
+                else (f"PART {ep_id}/30" if lang_code == "en" else f"{ep_id}-QISM / 30")
+            )
         )
         cover_out = create_2d_explainer_cover(
             cover_text=cover_meta["cover_text"],

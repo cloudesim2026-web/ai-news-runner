@@ -147,7 +147,7 @@ def _call_gemini_with_fallback(prompt: str) -> str:
 
 
 _FIELD_LINE_RE = re.compile(
-    r"^(?:[\*#\-•`>\s]*)(RUBRIKA|SARLAVHA|XULOSA|SSENARIY|TEGLAR|BIZNES_FOYDA|SHAXSIY_TAVSIYA)"
+    r"^(?:[\*#\-•`>\s]*)(RUBRIKA|SARLAVHA|MUQOVA|XULOSA|SSENARIY|TEGLAR|BIZNES_FOYDA|SHAXSIY_TAVSIYA)"
     r"(?:[\*`]*)\s*[:：]\s*(?:[\*`]*)\s*(.*)$",
     flags=re.IGNORECASE,
 )
@@ -165,6 +165,7 @@ def _parse_translation_response(text: str) -> dict | None:
     result = {
         "category_header": "🤖 #AI_YANGILIKLARI",
         "title_uz": "",
+        "cover_text_uz": "",
         "summary_uz": "",
         "reel_script_uz": "",
         "hashtags": "#AI #SuniyIntellekt #Texnologiya",
@@ -191,6 +192,10 @@ def _parse_translation_response(text: str) -> dict | None:
                 current_key = None
                 if val:
                     result["title_uz"] = val
+            elif field == "MUQOVA":
+                current_key = None
+                if val:
+                    result["cover_text_uz"] = val.upper()
             elif field == "XULOSA":
                 current_key = "summary_uz"
                 if val:
@@ -273,6 +278,7 @@ QOIDALAR:
 
 RUBRIKA: [Tanlangan rubrika]
 SARLAVHA: [Hook bilan boshlanuvchi aniq sarlavha]
+MUQOVA: [Reels muqovasi uchun 3-5 so'zlik tugallangan qisqa KATTA HARFLI sarlavha, max 30 belgi, gap o'rtasidan uzilmasin]
 XULOSA: [Faktga tayangan tabiiy o'zbekcha tahlil]
 SSENARIY: [Reels uchun diktor ssenariysi]
 TEGLAR: [3-4 ta hashtag]

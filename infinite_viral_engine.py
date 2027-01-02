@@ -1,15 +1,19 @@
 """
-Cheksiz (Infinite) Avtonom Viral AI Reels Ssenariy va Epizod Generatori (infinite_viral_engine.py).
+Jonli Web Research & Cheksiz Viral AI Reels Dvigateli (infinite_viral_engine.py).
 
-Dastlabki 30 ta epizod tugagandan so'ng (31, 32, 33 ... ∞-qismlar), kanal hech qachon
-eski videolarni takrorlamasligi va millionlab obunachi yig'uvchi sahifalar kabi har kuni
-100% yangi, hayratlanarli, Saqlash (Save) va Izoh (Comment) chaqiruvchi UZ + EN
-epizodlar chiqarishi uchun Gemini Studio orqali yangi viral sonlarni avtonom yaratadi.
+Har bir Reels oldidan JONLI Google News Search RSS + Hacker News Algolia API +
+16 ta global AI RSS manbasidan AI olamidagi ENG SO'NGGI REAL FAKTLAR, YANGI MODULLAR,
+OBUNA CHEGIRMALARI, BIZNES DAROMAD KEYSLARI va HAYRATLANARLI YANGILIKLARNI qidirib
+topadi — eski umumiy mavzularni hech qachon takrorlamaydi ($0, 0 rate-limit!).
 """
 from __future__ import annotations
 
 import json
+import time
+import urllib.parse
 import logging
+import requests
+import feedparser
 from google import genai
 from google.genai import types
 
@@ -18,21 +22,73 @@ from translator import MODELS, is_valid_script_text, clean_ai_tells_uz
 
 logger = logging.getLogger(__name__)
 
-VIRAL_ARCHETYPES = [
-    "SHARE-TO-FRIEND (Students/Workers): 1 Free AI Website That Does 3 Hours of Homework, Slides, or Reports in 15 Seconds — Show the exact result, direct viewers to our Telegram @ainewssuz (link in bio) for the free link, and tell viewers to SEND this to a student or coworker!",
-    "WARNING / SHARE-TO-FAMILY (AI Deepfake & Cyber): How Scammers Clone Someone's Voice in 3 Seconds Using AI — Show how to spot it in 2 seconds and tell viewers to SEND this immediately to their parents & family!",
-    "UZBEKISTAN BUSINESS / INCOME HACK: Turn 1 Simple Phone Photo into a $500 Studio Commercial Video in 10 Seconds for Free — Show Before/After, direct viewers to Telegram @ainewssuz (link in bio) for the free site, and tell viewers to send it to a friend with an Instagram shop!",
-    "IELTS / ENGLISH SPEAKING CHEAT CODE: Free AI Tutor That Practices Speaking With You 24/7 Like a Real Examiner & Gives Your Exact Band Score — Tell viewers to SEND this to anyone preparing for IELTS!",
-    "CONTROVERSIAL DEBATE: 3 Jobs in Uzbekistan That AI Will Replace Within 24 Months — Show concrete proof of AI doing those jobs in seconds, and ask viewers to argue YES or NO in comments!",
-    "FREE VS PAID SHOCK: This 100% Free Open-Source AI Just Beat a $200/month Paid Giant — Show exact speed/quality proof (e.g. 2 hours -> 5 seconds) and ask viewers which side they choose!",
-    "HIDDEN PHONE SUPERPOWER: 99% of Phone Owners Don't Know This Free AI Feature Exists — Show the exact Before/After magic and ask 'Did you know this? YES/NO' + send to a friend!",
-    "AI HACKING & CYBER SHOCK: Real Incident Where an AI Found Critical Security Bugs Faster Than Top Human Hackers — Concrete numbers, ask viewers if they feel safe!",
-    "ZERO-CODE APP BUILDER: How One Person Built a Working Mobile App & Website in 5 Minutes With ZERO Coding — Show proof & ask developers in comments: 'Are programmers still needed?'",
-    "AI VS HUMAN SPEED TEST: We Gave the Same Task to a Pro Designer and a Free AI — Show the shocking 10-second result and ask viewers to vote 1 (Human) or 2 (AI)!",
-    "SOLO BUSINESS AUTOMATION: How 1 Person Runs Customer Support, Content, and Sales 24/7 for $0 Using AI Agents — Direct viewers to Telegram @ainewssuz (link in bio) for the free tools list!",
-    "MIND-BLOWING AI BREAKTHROUGH: Real Scientific or Medical Mystery Solved by AI in Hours (Concrete measurable feat) — Ask viewers what AI should solve next!",
-    "WHY? PARADOX / MECHANISM EXPLAINER (Segment Zero 1.7M-View Style): Open with a counterintuitive AI/tech paradox ('Why did an AI model refuse to shut down?' or 'Why can AI beat doctors at X but fail at Y?') — Reveal the exact hidden mechanism in 3 punchy steps and ask viewers to send it to a tech-curious friend!",
-    "MULTI-STAGE AI TIMELINE (NOW -> 2028 -> 2030): Visualize a concrete 3-stage progression of how AI transforms a real career or daily habit across NOW, 2028, and 2030 — Concrete proof on each stage + ask viewers which stage scares or excites them most!",
+_HTTP_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+}
+
+# Har bir qismda aylanadigan 10 ta REAL RESEARCH + YUQORI RETENTION viral yo'nalish!
+# Format: (angle_label, google_news_query, hn_query, angle_brief)
+VIRAL_RESEARCH_ANGLES = [
+    (
+        "NEW AI PLATFORM MODULES & BUSINESS PROFILES",
+        '(OpenAI OR ChatGPT OR Claude OR Anthropic OR Gemini) ("business profile" OR "new feature" OR "handle" OR "username" OR "module" OR "marketplace" OR "locations") when:14d',
+        "OpenAI OR Claude OR Gemini new feature module business",
+        "BREAKING NEW AI MODULE / FEATURE: Report a brand-new concrete feature or module just added by OpenAI, Anthropic (Claude), Google Gemini, Perplexity, or Meta AI (e.g., business profiles/locations inside AI search, claimable handles/usernames, new autonomous workspace module). Open with what changed TODAY and why businesses/users must grab it before everyone else!",
+    ),
+    (
+        "ACTIVE AI SUBSCRIPTION DISCOUNTS & FREE PRO DEALS",
+        '(ChatGPT OR Claude OR Perplexity OR Cursor OR Gemini OR Grok) (discount OR "free pro" OR "price drop" OR "free for" OR promo OR "free tier" OR cheaper) when:21d',
+        "AI discount OR free tier OR price drop ChatGPT Claude Gemini",
+        "AI CHEGIRMA VA BEPUL PRO IMKONIYAT: Share a REAL current AI subscription discount, price drop, free Pro offer, free student/creator perk, or generous free tier (naming the exact AI service, exact discount/free limit, and how to claim it). Tell viewers to SAVE this Reel and SEND it to a friend who pays full price!",
+    ),
+    (
+        "SMALL BUSINESS REAL AI MONETIZATION CASE STUDY",
+        '("small business" OR entrepreneur OR freelancer OR shop) (OpenAI OR ChatGPT OR Claude OR AI) (revenue OR "making money" OR "per month" OR income OR profit) when:21d',
+        "small business AI revenue making money ChatGPT Claude",
+        "REAL AI DAROMAD VA BIZNES FAKTI: Tell a concrete, documented real-world story of how small/medium businesses or solo entrepreneurs (e.g., in the US/Europe/Asia) are earning real measurable money (like $3,000–$8,000+/month) or cutting costs drastically using a specific OpenAI/Claude/Gemini workflow. Give exact steps + ask viewers what business they would apply it to!",
+    ),
+    (
+        "MIND-BLOWING NEW AI FACT OR UNEXPECTED BEHAVIOR",
+        '(AI OR OpenAI OR Claude OR DeepSeek OR Gemini) (surprising OR shocking OR "first ever" OR record OR autonomous OR discovered OR bizarre) when:14d',
+        "surprising AI autonomous discovered record benchmark",
+        "HAYRATLANARLI REAL AI FAKT: Share a jaw-dropping, freshly reported real fact from the AI world (e.g., an AI model passing an impossible exam, discovering a hidden bug/drug, making a bizarre autonomous decision, or beating human experts in an unexpected field). Open with a 2-second curiosity paradox!",
+    ),
+    (
+        "HIDDEN FREE AI TOOL BEATING EXPENSIVE SOFTWARE",
+        '("open source" OR "free AI") (replaces OR beats OR alternative) (video OR design OR coding OR Photoshop OR Premiere OR audio) when:21d',
+        "open source AI tool free alternative",
+        "QIMMAT DASTUR O'RNIGA BEPUL AI: Name 2-3 specific real free/open-source AI tools that just replaced a $50-$200/month paid subscription, speaking EVERY tool's exact name clearly out loud with concrete speed/price proof. Direct viewers to Telegram @ainewssuz (bio'da) for direct links!",
+    ),
+    (
+        "AI CYBERSECURITY & FAMILY SAFETY WARNING",
+        '(AI OR deepfake OR "voice cloning") (scam OR warning OR hack OR bank OR fraud OR protect) when:14d',
+        "AI deepfake voice scam security warning",
+        "OGOHLANTIRISH / OILAGA YUBORING: Report a fresh real-world AI scam, voice-cloning trick, or security breakthrough and give the exact 5-second defense trick every Uzbek family should know. High DM-share trigger ('Ota-onangiz va yaqinlaringizga darhol yuboring!')",
+    ),
+    (
+        "AI BUSINESS VISIBILITY & GEO / SEARCH UPDATES",
+        '(ChatGPT OR "Google AI Mode" OR Perplexity) (shopping OR "local business" OR merchants OR "business listing" OR SEO OR GEO) when:21d',
+        "ChatGPT shopping OR Google AI Mode business listing",
+        "BIZNESINGIZ AI QIDIRUVIDA CHIQISHI: Explain a brand-new way businesses are getting free customers from ChatGPT Search / Google AI Mode / Perplexity (business profiles, local listings, product catalogs). Huge value for Uzbek shop owners & entrepreneurs!",
+    ),
+    (
+        "AI IDENTITY, HANDLES, AGENTS & MARKETPLACE ECONOMY",
+        '(Claude OR OpenAI OR "AI agent") (marketplace OR username OR handle OR "agent store" OR "custom agent" OR economy) when:21d',
+        "AI agent marketplace handle username",
+        "YANGI AI EKOTIZIM IMKONIYATI: Cover a fresh AI ecosystem shift (AI agent marketplaces, claimable AI usernames/handles, personal AI assistants earning/booking tasks). Show why early adopters win!",
+    ),
+    (
+        "STUDENTS, IELTS & CAREER SUPERCHARGER (FRESH TOOL)",
+        '(NotebookLM OR "Gemini Live" OR Perplexity OR ChatGPT) (students OR learning OR study OR "free for students" OR language OR coding) when:21d',
+        "NotebookLM OR Gemini Live students learning free",
+        "TALABA VA O'RGANUVCHILAR UCHUN YANGI AI SIR: Showcase a freshly updated free AI capability (e.g., Gemini Live voice coach, NotebookLM interactive study mode, Perplexity Deep Research) with an exact time-saved number and send-to-friend trigger!",
+    ),
+    (
+        "HEAD-TO-HEAD MODEL SHOCK (PRICE & SPEED BREAKTHROUGH)",
+        '(OpenAI OR Anthropic OR Google OR DeepSeek OR Qwen) (cheaper OR faster OR beats OR benchmark OR "price cut" OR "open weights") when:14d',
+        "benchmark cheaper faster open weights model",
+        "YANGI MODEL REKORDI (NARX VA TEZLIK): Cover a freshly released AI model that slashed API/subscription pricing or smashed a major benchmark against top rivals, naming the exact models and measurable gap!",
+    ),
 ]
 
 CARD_COLORS = [
@@ -44,15 +100,75 @@ CARD_COLORS = [
 
 
 def _get_live_news_context() -> str:
-    """So'nggi real AI yangiliklaridan ilhom olish uchun 5 ta eng yangi sarlavhani oladi."""
+    """So'nggi real AI RSS yangiliklaridan 8 ta eng yuqori balli sarlavhani oladi."""
     try:
         from news_collector import collect_all_news
 
-        items = collect_all_news()[:6]
+        items = collect_all_news()[:8]
         if items:
-            return "\n".join(f"- {it.get('title', '')} ({it.get('source', '')})" for it in items)
+            return "\n".join(
+                f"- {it.get('title', '')} ({it.get('source', '')}): {it.get('summary_en', '')[:160]}"
+                for it in items
+            )
     except Exception as e:
-        logger.warning(f"Jonli yangiliklar kontekstini olishda ogohlantirish: {e}")
+        logger.warning(f"Jonli RSS kontekstini olishda ogohlantirish: {e}")
+    return ""
+
+
+def _run_live_ai_web_research(topic_label: str, gnews_query: str, hn_query: str, past_titles: list[str]) -> str:
+    """
+    100% BEPUL ($0, 0 rate-limit) JONLI WEB RESEARCH:
+    1) Google News Live Search RSS (real-time Google qidiruv natijalari!)
+    2) Hacker News Algolia Live Search API (so'nggi 30 kundagi eng viral AI faktlar & launches!)
+    """
+    findings: list[str] = []
+    past_low = " ".join(past_titles or []).lower()
+
+    # 1. Google News Live Search RSS (100% real-time Google index, zero API key!)
+    try:
+        q_enc = urllib.parse.quote(gnews_query)
+        url = f"https://news.google.com/rss/search?q={q_enc}&hl=en-US&gl=US&ceid=US:en"
+        resp = requests.get(url, headers=_HTTP_HEADERS, timeout=12)
+        if resp.status_code == 200 and resp.content:
+            feed = feedparser.parse(resp.content)
+            for entry in feed.entries[:10]:
+                title = (entry.get("title") or "").strip()
+                pub = (entry.get("published") or "")[:16]
+                if not title or len(title) < 18:
+                    continue
+                if any(w in past_low for w in [title[:28].lower()] if len(w) > 15):
+                    continue
+                findings.append(f"[Google News | {pub}] {title}")
+                if len(findings) >= 6:
+                    break
+    except Exception as e:
+        logger.warning(f"Google News Live Search ogohlantirish: {e}")
+
+    # 2. Hacker News Algolia Live Search API (so'nggi 30 kun, 100% free JSON API)
+    try:
+        since_ts = int(time.time()) - 30 * 86400
+        hn_url = "https://hn.algolia.com/api/v1/search"
+        params = {
+            "query": hn_query,
+            "tags": "story",
+            "hitsPerPage": 6,
+            "numericFilters": f"created_at_i>{since_ts},points>20",
+        }
+        r_hn = requests.get(hn_url, params=params, headers=_HTTP_HEADERS, timeout=10)
+        if r_hn.status_code == 200:
+            hits = (r_hn.json() or {}).get("hits") or []
+            for h in hits[:4]:
+                htitle = (h.get("title") or "").strip()
+                pts = h.get("points", 0)
+                if htitle and len(htitle) >= 15:
+                    findings.append(f"[HackerNews {pts}pts] {htitle}")
+    except Exception as e:
+        logger.warning(f"HN Algolia Live Search ogohlantirish: {e}")
+
+    if findings:
+        joined = "\n".join(f"- {f}" for f in findings[:9])
+        logger.info(f"🔎 Jonli Google News + HN Research tayyor ({topic_label}): {len(findings)} ta yangi fakt topildi!")
+        return joined[:2200]
     return ""
 
 
@@ -70,79 +186,94 @@ def _parse_episode_json(raw_txt: str) -> dict | None:
 
 def generate_infinite_viral_episode(episode_no: int, past_titles: list[str] | None = None) -> dict | None:
     """
-    Berilgan episode_no (masalan 31, 32, 33...) uchun 100% yangi UZ va EN
+    Berilgan episode_no uchun JONLI WEB RESEARCH + 100% O'ZBEKCHA yuqori qamrovli
     viral Reels paketini yaratadi.
     """
     if not GEMINI_API_KEY:
         return None
 
-    archetype = VIRAL_ARCHETYPES[(episode_no - 1) % len(VIRAL_ARCHETYPES)]
-    live_ctx = _get_live_news_context()
-    avoid_list = "\n".join(f"- {t}" for t in (past_titles or [])[-25:]) or "- None"
+    client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=55000))
+    angle_label, gnews_query, hn_query, angle_brief = VIRAL_RESEARCH_ANGLES[(episode_no - 1) % len(VIRAL_RESEARCH_ANGLES)]
 
-    prompt = f"""You are the head viral Uzbek showrunner for @aihabaruz (100% UZBEK AI Instagram Reels channel hosted by our 3D Uzbek mascot 'Do'ppi-Bot') and Telegram channel t.me/ainewssuz.
+    live_research = _run_live_ai_web_research(angle_label, gnews_query, hn_query, past_titles or [])
+    live_rss = _get_live_news_context()
+    avoid_list = "\n".join(f"- {t}" for t in (past_titles or [])[-30:]) or "- None"
 
-Create BRAND-NEW 100% UZBEK Viral Episode #{episode_no} following this high-retention angle:
-ANGLE: {archetype}
+    prompt = f"""You are the head viral Uzbek AI researcher & Reels showrunner for @aihabaruz (100% UZBEK Instagram Reels) and Telegram channel t.me/ainewssuz.
 
-Recent real-world AI headlines you may optionally draw real facts/tools from:
-{live_ctx or "Use real, verifiable 2025-2026 AI tools, models, and documented breakthroughs."}
+Our viewers are TIRED of generic recycled advice ("dizayner va AI", "yolg'iz biznes", "yashirin telefon siri").
+They WANT fresh, jaw-dropping, concrete REAL AI FACTS: new modules/business profiles added by OpenAI/Claude/Google, active AI subscription discounts/free Pro perks, real businesses making real dollar revenue with AI, and verifiable tech breakthroughs!
 
-STRICTLY DO NOT repeat these recent topics:
+Create BRAND-NEW 100% UZBEK Viral Episode #{episode_no}:
+CATEGORY: {angle_label}
+GOAL: {angle_brief}
+
+=== LIVE GOOGLE NEWS & HACKER NEWS RESEARCH (PRIORITIZE THESE FRESH VERIFIED FACTS!) ===
+{live_research or "Use verified real-world AI updates/tools from the live RSS headlines below."}
+
+=== FRESH AI RSS HEADLINES ===
+{live_rss or "None"}
+
+STRICTLY DO NOT repeat any of these past topics:
 {avoid_list}
 
-CRITICAL RULES (HUMANIZER + REMOTION 3D VIDEO DIRECTOR + ZERO-ACCENT UZBEK):
-1. Return ONLY valid JSON matching the exact schema below (UZBEK ONLY — NO English version!).
-2. SPECIFIC 3-SECOND HOOK (FIRST 5-7 WORDS — NO HOOK SLOP!):
-   - NEVER use cliché openers or AI tells: "Stop scrolling!", "To'xtang!", "Here's what nobody tells you", "Bugungi kunda...", "Shuni ta'kidlash kerakki...", "Bu shunchaki X emas, balki Y", "Game-changer", or hype punctuation "?!".
-   - Open directly with a concrete contrast, specific time/money saved, or paradox:
-     * "Uch soatlik taqdimotni Gamma oʻn soniyada yasaydi."
-     * "Oʻn olti dollarlik xizmat oʻrniga bitta bepul sayt."
-     * "Nega toʻqson foiz odam bu bepul AI imkoniyatidan hali xabarsiz?"
-3. SHOW CONCRETE POWER & ALWAYS SPEAK THE EXACT AI NAMES OUT LOUD (100% SYNC WITH ON-SCREEN 3D CARDS!):
-   - NEVER just say "birinchi bepul AI" or "bu sayt" without saying its real name!
-   - Every real AI tool/model name shown in `cards` (e.g. Perplexity, Gamma, NotebookLM, Kling, DeepSeek, Cursor, ElevenLabs, HeyGen, Qwen) MUST be spoken clearly by name in `uz.script` in the EXACT SAME ORDER as the cards, together with its concrete measurable proof.
-4. HONEST LINK CTA (NEVER PROMISE AUTO-DM FOR COMMENTING 'AI'!):
-   - NEVER say "Izohda AI yozing, havolani olasiz"!
-   - Direct viewers to our Telegram channel in bio (`t.me/ainewssuz`): "Barcha bepul havolalar profilimizdagi Telegram kanalda."
-5. MANDATORY DM-SHARE + REAL OPINION TRIGGER:
-   - End EVERY script by naming WHO to send this Reel to AND a warm closing ("Foydali boʻladigan doʻstingizga yuborib qoʻying va obuna boʻling!").
-6. NATURAL LITERARY UZBEK PACING (42 to 58 words in `uz.script` -> ~22-27 seconds at 1.15x):
-   - Use proper Uzbek literary orthography `oʻ` and `gʻ` so Gemini 3.1 Flash TTS speaks with ZERO foreign accent!
-   - ZERO digits (0-9) and ZERO symbols (%, $) — write all numbers as Uzbek words.
-7. Each `cards` array must have EXACTLY 4 items (`name` max 32 chars, `tokens` max 14 chars, `score` integer 91..99). Card #4 MUST point to our Telegram channel (`"Bepul havolalar: @ainewssuz"`).
-8. `cover_text` must be 3-6 punchy words (max 34 chars). `cover_sub` max 48 chars.
-9. Also return `metric_title` (2-3 uppercase words, e.g. "VAQT TEJALISHI"), `metric_value` (short bold stat, e.g. "12X TEZ"), and `metric_sub` (short proof, e.g. "3 soat o'rniga 15 soniya") for the 3D Diegetic Billboard!
+CRITICAL RULES (VIRAL HOOK + ZERO TYPOS + 1.20x ZERO-ACCENT UZBEK):
+1. Return ONLY valid JSON matching the exact schema below (100% UZBEK ONLY — NO English version!).
+2. STOP-SCROLLING 2-SECOND HOOK (FIRST 6-8 WORDS — MAKE VIEWERS GASP OR STOP IMMEDIATELY!):
+   - Open with the SPECIFIC surprising fact, brand name, dollar figure, discount, or new module right in sentence #1!
+   - Examples of GREAT hooks:
+     * "OpenAI endi biznesingizni xuddi Google Xaritadek bepul koʻrsatishni boshladi."
+     * "Claude Pro obunasini hozir yarim narxda olish imkoni ochildi."
+     * "AQShdagi kichik doʻkonlar ChatGPT orqali oyiga sakkiz ming dollargacha daromad qilmoqda."
+     * "Sunʼiy intellekt egasining ruxsatisiz oʻziga yangi hisob ochib yubordi."
+   - STRICTLY BANNED clichés: "Toʻxtang!", "Bugungi kunda...", "Shuni taʼkidlash kerakki...", "Bu shunchaki X emas, balki Y", "Yashirin sir", "Dizayner va AI tezlik", "?!".
+3. ALWAYS SPEAK EXACT AI / PRODUCT NAMES CLEARLY OUT LOUD:
+   - Every tool, company, or module shown in `cards` MUST be spoken clearly by name inside `uz.script` in the exact same order, with concrete proof (exact feature, price, discount, or measurable outcome).
+   - NEVER invent fake facts or fake discounts — stick strictly to the real findings above!
+   - DOUBLE-CHECK EVERY NUMBER: e.g. $0.03 = "uch sent" (NEVER "oʻttiz sent"!), $8,000 = "sakkiz ming dollar", 50% = "ellik foiz".
+4. HONEST CTA + DM-SHARE TRIGGER:
+   - NEVER promise auto-DM for commenting a word! Direct viewers to our Telegram in bio (`t.me/ainewssuz`): "Barcha rasmiy havola va qoʻllanma profilimizdagi Telegram kanalda."
+   - End with a specific DM-share trigger naming WHO needs this ("Biznesi bor doʻstingizga yuborib qoʻying va obuna boʻling!").
+5. CRISP 1.20x LITERARY UZBEK SCRIPT (STRICTLY 56 to 68 words -> ~23-27 seconds at 1.20x speed!):
+   - Use pure Uzbek literary orthography `oʻ`, `gʻ`, `ʼ` with ZERO spelling mistakes (double-check every word — never write typos like "pulsi" instead of "pullik"!).
+   - ZERO digits (0-9) and ZERO symbols (%, $) inside `uz.script` — spell out all numbers accurately in Uzbek words.
+6. COVER TEXT (`cover_text`) MUST BE SHORT, COMPLETE, PUNCHY & 100% UPPERCASE (3-5 words, max 30 chars, NEVER truncated mid-thought!).
+   - Good: "OPENAI BIZNES PROFILI OCHILDI", "CLAUDE PRO 50% CHEGIRMADA", "CHATGPT BILAN $8000 DAROMAD"
+   - Bad: "YOLG'IZ BIZNES AVtomatlashtirish", "DASTURCHILAR CLAUDE O'RNIGA QAYSI"
+7. `cover_sub` max 46 chars (clear concrete sub-line).
+8. `badge_label` max 14 uppercase chars matching the topic (e.g. "AI CHEGIRMA", "YANGI MODUL", "AI DAROMAD", "AI FAKT", "AI YANGILIK").
+9. Each `cards` array must have EXACTLY 4 items (`name` max 32 chars, `tokens` max 14 chars, `score` 92..99). Card #4 MUST be `"Bepul havola: @ainewssuz"` (`tokens: "Bio'da"`).
+10. Return `metric_title` (2-3 uppercase words), `metric_value` (punchy short visual stat WITH digits/symbols like "$8,000 / OY", "50% ARZON", "$0.03 / DAQ", "YANGI MODUL", "10X TEZ"), and `metric_sub` (short proof).
 
 JSON SCHEMA:
 {{
   "uz": {{
-    "category": "#BEPUL_AI",
-    "title": "Qisqa kuchli oʻzbekcha sarlavha",
-    "cover_text": "MUQOVA UCHUN QISQA ANIQ SARLAVHA",
-    "cover_sub": "Qisqa tushunarli izoh",
-    "metric_title": "VAQT TEJALISHI",
-    "metric_value": "12X TEZ",
-    "metric_sub": "3 soatlik ish 15 soniyada",
+    "category": "#AI_FAKT",
+    "badge_label": "YANGI MODUL",
+    "title": "Aniq faktli qiziqarli oʻzbekcha sarlavha",
+    "cover_text": "3-5 SO'ZLIK ANIQ MUQOVA",
+    "cover_sub": "Qisqa va aniq tushuntirish",
+    "metric_title": "ASOSIY FAKT",
+    "metric_value": "$8,000 / OY",
+    "metric_sub": "Aniq isbot yoki chegirma",
     "summary_bullets": [
-      "• Birinchi aniq fakt yoki vosita",
-      "• Ikkinchi kuchli imkoniyat",
-      "• Barcha bepul havolalar Telegramda!"
+      "• Birinchi aniq fakt",
+      "• Ikkinchi amaliy imkoniyat",
+      "• Rasmiy havolalar Telegramda!"
     ],
     "cards": [
-      {{"name": "1. Gamma — Taqdimot 15 soniyada", "tokens": "100% Bepul", "score": 97}},
-      {{"name": "2. NotebookLM — Konspekt va podkast", "tokens": "Google AI", "score": 96}},
-      {{"name": "3. Perplexity — Aniq manbali javob", "tokens": "Tezkor", "score": 95}},
-      {{"name": "Bepul havolalar: @ainewssuz", "tokens": "Bio'da", "score": 99}}
+      {{"name": "1. Aniq vosita / modul nomi", "tokens": "Yangi", "score": 98}},
+      {{"name": "2. Qanday foyda / chegirma", "tokens": "Aniq fakt", "score": 96}},
+      {{"name": "3. Qayerdan va qanday ulash", "tokens": "Tezkor", "score": 95}},
+      {{"name": "Bepul havola: @ainewssuz", "tokens": "Bio'da", "score": 99}}
     ],
-    "script": "Toʻliq oʻzbekcha adabiy tildagi raqamlarsiz diktor matni...",
+    "script": "Toʻliq oʻzbekcha adabiy tildagi raqamlarsiz, kuchli hook bilan boshlanuvchi diktor matni...",
     "b1": "Birinchi fakt caption uchun",
     "b2": "Ikkinchi fakt caption uchun",
     "b3": "Uchinchi fakt caption uchun"
   }}
 }}"""
 
-    client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(timeout=45000))
     for model_name in MODELS:
         try:
             resp = client.models.generate_content(
@@ -150,7 +281,7 @@ JSON SCHEMA:
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
-                    temperature=0.78,
+                    temperature=0.72,
                 ),
             )
             data = _parse_episode_json(resp.text or "")
@@ -164,7 +295,9 @@ JSON SCHEMA:
 
             uz["title"] = clean_ai_tells_uz(str(uz["title"]))
             uz["script"] = clean_ai_tells_uz(str(uz["script"]))
-            uz["category"] = str(uz.get("category") or "#BEPUL_AI")
+            uz["cover_text"] = str(uz.get("cover_text") or uz["title"][:30]).strip().upper()
+            uz["category"] = str(uz.get("category") or "#AI_FAKT")
+            uz["badge_label"] = str(uz.get("badge_label") or f"{episode_no}-SON").strip().upper()[:14]
 
             uz_cards = [c for c in (uz.get("cards") or []) if isinstance(c, dict)][:4]
             if not uz_cards:
@@ -178,10 +311,12 @@ JSON SCHEMA:
                 f"1. {uz.get('b1', '')}\n"
                 f"2. {uz.get('b2', '')}\n"
                 f"3. {uz.get('b3', '')}\n\n"
-                f"Siz buni sinab koʻrarmidingiz? Fikringizni izohda yozing va foydali boʻladigan bir doʻstingizga yuborib qoʻying.\n"
-                f"Bepul havolalar Telegram kanalimizda (bio'da): https://t.me/ainewssuz"
+                f"Siz bundan xabardormidingiz? Fikringizni izohda yozing va foydali boʻladigan doʻstingizga yuborib qoʻying!\n"
+                f"Rasmiy havolalar Telegram kanalimizda (bio'da): https://t.me/ainewssuz"
             )
-            logger.info(f"✨ Cheksiz Viral Engine ({model_name}) #{episode_no}-qism (100% UZ) yaratdi: {uz['title']}")
+            logger.info(
+                f"✨ Live-Research Viral Engine ({model_name}, {angle_label}) #{episode_no} (100% UZ): {uz['title']}"
+            )
             return {"id": episode_no, "uz": uz, "en": None}
         except Exception as e:
             logger.warning(f"Infinite Viral Engine ({model_name}) ogohlantirish: {e}")

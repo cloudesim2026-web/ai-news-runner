@@ -119,7 +119,10 @@ BOOST_KEYWORDS = [
     "elevenlabs", "sora", "veo", "higgsfield", "midjourney", "flux",
     "hack", "hacking", "hacker", "jailbreak", "zero-day", "exploit", "vulnerability",
     "cyber", "cybersecurity", "deception", "scheming", "escape", "rogue", "pentest",
-    "open-source", "github", "free tool", "humanoid", "robotics"
+    "open-source", "github", "free tool", "humanoid", "robotics",
+    "discount", "promo", "free tier", "price drop", "cheaper", "subscription", "deal",
+    "business profile", "local business", "small business", "revenue", "monetize", "earn",
+    "handle", "username", "nickname", "marketplace", "new feature", "module", "plugin"
 ]
 
 PENALTY_KEYWORDS = [
